@@ -43,6 +43,7 @@
       <input type="checkbox" id="tts" checked hidden><input type="checkbox" id="wake" checked hidden>
       <button id="btn-log" class="ghost">Messages : tous</button>
       <button id="btn-mem" class="ghost">Mémoire</button>
+      <button id="btn-imp" class="ghost">Améliorer</button>
       <button id="btn-cfg" class="ghost">Personnaliser</button>
       <button id="btn-data" class="ghost">Données</button>
     </header>
@@ -63,6 +64,24 @@
     <label><input type="checkbox" id="mem-on" checked> Utiliser la mémoire</label>
     <ul id="mem-list"></ul>
     <div class="acts"><button id="mem-clear" class="ghost">Tout effacer</button><button id="mem-close">Fermer</button></div></div></div>
+  <div id="imp" hidden><div class="card"><h2>Auto-amélioration</h2>
+    <p class="hint" id="imp-state">…</p>
+    <h3>Branche de travail</h3>
+    <div class="row"><select id="imp-branch"></select><button id="imp-newbranch" class="ghost">Nouvelle branche</button></div>
+    <p class="hint">Jarvis n'écrit jamais sur la branche principale : il commit sur la branche choisie ici, et c'est toi qui fusionnes sur GitHub.</p>
+    <label><input type="checkbox" id="imp-research"> Chercher des failles et des améliorations quand je suis absent (onglet ouvert)</label>
+    <div class="row"><button id="imp-scan" class="ghost">Relire un morceau maintenant</button></div>
+    <h3>Pistes trouvées (petit LLM)</h3>
+    <ul id="imp-finds"></ul>
+    <h3>Demander une modification (gros LLM de code)</h3>
+    <textarea id="imp-goal" rows="3" placeholder="Ex. : rendre la détection du mot « Jarvis » plus tolérante"></textarea>
+    <input id="imp-files" placeholder="Fichiers (facultatif) : web/app.js, web/style.css">
+    <div class="acts"><button id="imp-go">Préparer une proposition</button></div>
+    <div id="imp-prop" hidden><p id="imp-sum"></p><div id="imp-diff"></div>
+      <p class="hint">Rien n'est écrit tant que tu n'as pas cliqué sur « Commiter ».</p>
+      <div class="acts"><button id="imp-no" class="ghost">Refuser</button><button id="imp-yes">Commiter sur la branche</button></div></div>
+    <p id="imp-result" class="hint"></p>
+    <div class="acts"><button id="imp-close">Fermer</button></div></div></div>
   <div id="cfg" hidden><div class="card"><h2>Personnaliser</h2><div id="cfg-colors"></div><div id="cfg-items"></div><div class="acts"><button id="cfg-reset" class="ghost">Tout réinitialiser</button><button id="cfg-close">Fermer</button></div></div></div>
 </main>
 
@@ -71,5 +90,6 @@
 <script src="config.js"></script>
 <script src="hud.js"></script>
 <script src="app.js"></script>
+<script src="improve.js"></script>
 </body>
 </html>

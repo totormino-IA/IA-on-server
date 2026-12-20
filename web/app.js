@@ -56,7 +56,8 @@ $("btn-unlock").onclick = async () => {
     if (data && data.length) await decrypt(data[0].title_enc);
     else if (m0 && m0.length) await decrypt(m0[0].content_enc, memAad(m0[0].id));
   } catch { KEY = null; $("unlock-err").textContent = "Phrase secrète incorrecte."; return; }
-  show("app"); newConv(); loadConvs(); await loadMem(); startRec("wake");
+  show("app"); await resumeLast(); loadConvs(); await loadMem(); startRec("wake");
+  if (window.IMP) IMP.onUnlock();
 };
 $("btn-logout").onclick = async () => { KEY = null; MEM = []; await sb.auth.signOut(); location.reload(); };
 $("btn-menu").onclick = () => $("side").classList.toggle("open");
@@ -73,6 +74,14 @@ async function loadConvs() {
     x.onclick = async () => { if (confirm("Supprimer cette conversation ?")) { await sb.from("conversations").delete().eq("id", c.id); if (c.id === convId) newConv(); loadConvs(); } };
     li.append(b, x); ul.append(li);
   }
+}
+// Reprend la conversation où tu t'étais arrêté : celle qui contient le message le plus récent (pas seulement la plus récemment créée)
+async function resumeLast() {
+  newConv();
+  try {
+    const { data } = await sb.from("messages").select("conversation_id").order("created_at", { ascending: false }).limit(1);
+    if (data && data.length) await openConv(data[0].conversation_id);
+  } catch {}
 }
 function newConv() { convId = null; history = []; files = []; renderFiles(); $("log").replaceChildren(); $("side").classList.remove("open"); }
 $("btn-new").onclick = () => { newConv(); loadConvs(); };
@@ -239,7 +248,7 @@ setLogMode(localStorage.getItem("logmode") || "all");
 async function send(text) {
   text = text.trim(); if (!text) return;
   if (pending) { const p = pending; $("input").value = ""; if (p(text)) return; }   // réponse oui/non en attente
-  if (busy) return; $("input").value = "";
+  if (busy) return; $("input").value = ""; if (window.IMP) IMP.activity(true);
   if (logCommand(text) || await memCommand(text)) return;
   busy = true;
   try {

@@ -33,7 +33,7 @@ SÉCURITÉ
 type Provider = { name: string; url: string; key?: string; model: string };
 const providers: Provider[] = [
   { name: "groq", url: "https://api.groq.com/openai/v1/chat/completions",
-    key: Deno.env.get("GROQ_API_KEY"), model: Deno.env.get("GROQ_MODEL") ?? "llama-3.3-70b-versatile" },
+    key: Deno.env.get("GROQ_API_KEY"), model: Deno.env.get("GROQ_MODEL") ?? "openai/gpt-oss-120b" },
   { name: "openrouter", url: "https://openrouter.ai/api/v1/chat/completions",
     key: Deno.env.get("OPENROUTER_API_KEY"), model: Deno.env.get("OPENROUTER_MODEL") ?? "openai/gpt-oss-120b:free" },
   { name: "gemini", url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",

@@ -3,7 +3,7 @@
 Architecture : navigateur/téléphone (PWA) → Supabase (auth, base chiffrée, fonction `chat`) → LLM gratuit (Groq, puis OpenRouter, puis Gemini en secours).
 
 ## 1. Clés LLM gratuites (au moins une)
-- Groq : https://console.groq.com/keys  (Llama 3.3 70B, très rapide)
+- Groq : https://console.groq.com/keys  (GPT-OSS 120B, très rapide)
 - OpenRouter : https://openrouter.ai/keys  (modèles `:free`, ~50 requêtes/jour sans crédit)
 - Google AI Studio : https://aistudio.google.com/apikey  (Gemini, gratuit)
 Les quotas gratuits changent souvent : vérifie-les sur chaque site.
@@ -22,6 +22,7 @@ npx supabase link --project-ref VOTRE_REF
 npx supabase secrets set OWNER_ID=<ton User UID> ALLOWED_ORIGIN=https://TON-SITE.pages.dev GROQ_API_KEY=gsk_... OPENROUTER_API_KEY=sk-or-... GEMINI_API_KEY=...
 npx supabase functions deploy chat
 ```
+(Pour l'auto-amélioration, voir plus bas : une seconde fonction `improve`.)
 (Ne mets que les clés que tu as. `ALLOWED_ORIGIN` = les URL exactes autorisées, sans slash final, séparées par des virgules. Pour utiliser aussi l'app native Tauri : `https://TON-SITE.pages.dev,http://tauri.localhost,https://tauri.localhost,tauri://localhost`. Redéploie la fonction après chaque modification.)
 
 ## 4. Site
@@ -61,3 +62,37 @@ Dictée et mot « Jarvis » : Chrome/Edge/Safari (pas Firefox). La reconnaissanc
 - Limites : 300 caractères par souvenir, 200 souvenirs (aussi imposé par la base).
 - À savoir : quand la mémoire est active, les souvenirs partent en clair vers Groq/OpenRouter/Google avec tes questions, comme le reste de la conversation. « Désactive la mémoire » coupe cet envoi.
 - Oublier un souvenir ne supprime pas les anciennes conversations où tu en as parlé : supprime-les aussi si besoin.
+
+
+## Reprise de conversation
+À chaque déverrouillage, Jarvis rouvre la conversation qui contient le **message le plus récent** (pas seulement la dernière créée). « Nouvelle conversation » reste disponible ; au lancement suivant, il reprend la dernière conversation active.
+
+## Auto-amélioration via GitHub (bouton **Améliorer**)
+Rien à installer sur ton PC : tout passe par une fonction Supabase `improve` et l'API GitHub.
+- **Petit LLM** : relit le code en veille (sécurité, bugs, performance, simplicité) et propose des pistes ; choisit aussi les fichiers à toucher quand tu décris un objectif.
+- **Gros LLM spécialisé code** : prépare les modifications exactes (remplacements précis, avec un nouvel essai automatique s'il copie mal).
+- Tu vois le **diff**, tu cliques « Commiter » : le commit part sur **la branche que tu as choisie**, jamais sur la branche principale. Un bouton ouvre la pull request ; **c'est toi qui fusionnes sur GitHub**. Cloudflare Pages construit un aperçu de la branche, ce qui permet de tester avant de fusionner.
+
+### Mise en place
+1. **Jeton GitHub limité** : GitHub → Settings → Developer settings → Fine-grained personal access tokens. Dépôt : *Only select repositories* → ce dépôt uniquement. Permissions : *Contents* = Read and write, *Pull requests* = Read and write (Metadata en lecture suit automatiquement). Choisis une date d'expiration.
+2. **Base** : exécute `supabase/migrations/003_improve.sql` dans le SQL Editor.
+3. **Secrets et déploiement** :
+```bash
+npx supabase secrets set GITHUB_TOKEN=github_pat_... GITHUB_REPO=totormino-IA/IA-on-server
+npx supabase functions deploy improve
+```
+(`OWNER_ID`, `ALLOWED_ORIGIN` et les clés Groq / OpenRouter / Gemini sont déjà ceux de `chat`.)
+4. **Modèles** (facultatif) : les noms de modèles gratuits changent souvent ; réglables par secrets sans toucher au code. Défauts : petit = `IMPROVE_SMALL_GROQ` (`openai/gpt-oss-20b`), `IMPROVE_SMALL_OPENROUTER`, `IMPROVE_SMALL_GEMINI` ; gros code = `IMPROVE_BIG_OPENROUTER` (`qwen/qwen3-coder:free`), puis `IMPROVE_BIG_GROQ` (`openai/gpt-oss-120b`) en secours, `IMPROVE_BIG_GEMINI`. Une clé OpenRouter est nécessaire pour le modèle de code.
+5. Dans l'app : **Améliorer** → **Nouvelle branche** (créée sous `jarvis/…`) → décris la modification, ou active la relecture en veille.
+
+### Garde-fous
+- Écriture refusée sur la branche par défaut et sur `PROTECTED_BRANCHES` (`main,master` par défaut) ; commits jamais forcés ; la fonction n'appelle jamais l'API de fusion.
+- Liste blanche de fichiers. Jamais accessibles : `web/config.js`, `.env`, `.github/`, `.git`, `*.bat`, clés. Lisibles mais **jamais modifiables par l'IA** : la fonction `improve`, `web/improve.js` (la barrière de consentement) et les migrations. Les fichiers existants sont modifiés ; l'IA ne crée ni ne supprime de fichier.
+- Limites par proposition : 5 fichiers, 300 lignes changées. Si la branche a avancé entre la proposition et ton clic, le commit est refusé.
+- Les pistes sont **chiffrées dans ton navigateur** (même clé que le reste) ; seul leur statut est visible par Supabase.
+- Pour une vraie protection de `main`, active aussi une règle de protection de branche sur GitHub si ton offre le permet.
+
+### À savoir
+- La relecture en veille ne tourne que **onglet Jarvis ouvert**, après 10 minutes sans activité ; plafond de 120 relectures par jour pour ménager les quotas gratuits. Pas de LLM vraiment « illimité » et gratuit : OpenRouter limite fortement les modèles `:free` (de l'ordre de dizaines de requêtes par jour sans crédit), Groq et Google ont aussi leurs quotas.
+- **Confidentialité** : des extraits du code partent chez les fournisseurs LLM (Groq, OpenRouter et son hébergeur du modèle, Google). Les modèles gratuits peuvent journaliser ou réutiliser les données : relis leurs conditions. Le dépôt ne contient pas de secrets (`config.js` n'est jamais envoyé), mais c'est ton code.
+- Fonction `improve` : durée maximale d'exécution de Supabase (150 s en gratuit) ; une demande très volumineuse peut échouer, découpe-la.
