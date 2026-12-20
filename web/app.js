@@ -85,8 +85,8 @@ async function openConv(id) {
   }
   loadConvs();
 }
-function addMsg(role, text) {
-  const d = document.createElement("div"); d.className = "m " + role; d.textContent = text;
+function addMsg(role, text, cls = "") {
+  const d = document.createElement("div"); d.className = ("m " + role + " " + cls).trim(); d.textContent = text;
   $("log").append(d); $("log").scrollTop = $("log").scrollHeight; return d;
 }
 
@@ -162,7 +162,7 @@ const isNo = (t) => { const a = norm(t); return a.split(" ").length <= 6 && /^(n
 // Pose une question oui/non : à l'oral (réponse écoutée) ou avec les boutons. Sans réponse claire = non.
 function confirmVoice(question) {
   return new Promise((res) => {
-    const box = addMsg("assistant", question); let done = false, timer;
+    const box = addMsg("assistant", question, "keep"); let done = false, timer;
     const fin = (v) => { if (done) return; done = true; clearTimeout(timer); if (pending === handler) pending = null; box.querySelectorAll("button").forEach((b) => b.remove()); res(v); };
     const mk = (label, v) => { const b = document.createElement("button"); b.type = "button"; b.className = "ghost yn"; b.textContent = label; b.onclick = () => fin(v); return b; };
     const handler = (t) => { if (isYes(t)) { fin(true); return true; } if (isNo(t)) { fin(false); return true; } fin(false); return false; };
@@ -217,12 +217,30 @@ function takeMemTag(s) {
   return { text: s.replace(/\[\[MEM:[\s\S]*?\]\]/g, "").replace(/\[\[MEM:[\s\S]*$/, "").trim(), raw };
 }
 
+/* ---------- Affichage des messages : tous / récents / masqués (aussi à la voix) ---------- */
+const LOGM = ["all", "last", "hide"], LOGL = { all: "Messages : tous", last: "Messages : récents", hide: "Messages : masqués" };
+function setLogMode(m) {
+  if (!LOGM.includes(m)) m = "all"; $("chat").dataset.log = m; $("btn-log").textContent = LOGL[m];
+  try { localStorage.setItem("logmode", m); } catch {} $("log").scrollTop = $("log").scrollHeight;
+}
+$("btn-log").onclick = () => setLogMode(LOGM[(LOGM.indexOf($("chat").dataset.log) + 1) % 3]);
+function logCommand(t) {
+  if (t.split(/\s+/).length > 7) return false;
+  let m = null;
+  if (/^(?:cache|masque)\s+(?:tous\s+)?(?:les\s+)?(?:messages|dialogues)/i.test(t)) m = "hide";
+  else if (/^(?:affiche|montre)\s+(?:seulement\s+|uniquement\s+)?(?:les\s+)?(?:derniers|r[ée]cents)/i.test(t)) m = "last";
+  else if (/^(?:affiche|montre)\s+(?:tous\s+)?(?:les\s+)?(?:messages|dialogues)/i.test(t)) m = "all";
+  if (!m) return false;
+  setLogMode(m); speak({ hide: "Messages masqués.", last: "Je n'affiche que les derniers messages.", all: "Je réaffiche tous les messages." }[m]); return true;
+}
+setLogMode(localStorage.getItem("logmode") || "all");
+
 /* ---------- Envoi + streaming ---------- */
 async function send(text) {
   text = text.trim(); if (!text) return;
   if (pending) { const p = pending; $("input").value = ""; if (p(text)) return; }   // réponse oui/non en attente
   if (busy) return; $("input").value = "";
-  if (await memCommand(text)) return;
+  if (logCommand(text) || await memCommand(text)) return;
   busy = true;
   try {
     if (!convId) {
@@ -264,7 +282,7 @@ async function send(text) {
       const wants = prop && memOn() && !hadFiles;
       speak(out, () => { if (/\?\s*$/.test(out) && SR) startRec("once"); else if (wants) proposeMem(prop); else resumeWake(); });
     }
-  } catch (e) { addMsg("assistant", "Erreur : " + (e.message || e)); HUD.setState("idle"); }
+  } catch (e) { addMsg("assistant", "Erreur : " + (e.message || e), "keep"); HUD.setState("idle"); }
   busy = false; setStatus("Prêt");
 }
 $("composer").onsubmit = (e) => { e.preventDefault(); send($("input").value); };

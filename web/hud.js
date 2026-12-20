@@ -9,39 +9,103 @@ const HUD = (() => {
 
   new ResizeObserver(() => { const r = cv.getBoundingClientRect(), d = devicePixelRatio || 1; W = cv.width = r.width * d; H = cv.height = r.height * d; }).observe(cv);
 
+  const rm = matchMedia("(prefers-reduced-motion: reduce)").matches, TAU = 6.283185;
+  // Particules en orbite (sphère 3D inclinée), particules émises (voix / réflexion) et ondes de choc
+  const orbit = Array.from({ length: rm ? 60 : 170 }, () => ({ a: Math.random() * TAU, ph: Math.acos(2 * Math.random() - 1), r: 1.2 + Math.random() * 0.75, sp: 0.12 + Math.random() * 0.5, sz: 0.6 + Math.random() * 1.5, k: Math.random() * TAU }));
+  const spark = [], rip = []; let cur = [79, 216, 255], lastRip = 0;
   function frame(ms) {
     requestAnimationFrame(frame); if (!W) return;
-    const t = ms / 1000, c = COL[state], cx = W / 2, cy = H / 2, R = Math.min(W, H) * 0.2, d = devicePixelRatio || 1;
+    const t = ms / 1000, cx = W / 2, cy = H / 2, R = Math.min(W, H) * 0.2, d = devicePixelRatio || 1, think = state === "thinking";
+    const tc = (COL[state] || ACC).split(",").map(Number); for (let i = 0; i < 3; i++) cur[i] += (tc[i] - cur[i]) * 0.07;   // fondu de couleur entre les états
+    const c = cur.map(Math.round).join(",");
     if (an) { an.getByteFrequencyData(buf); level = Math.min(1, buf.reduce((a, b) => a + b, 0) / buf.length / 90); }
     else if (state === "listening") level = 0.3 + 0.12 * Math.sin(t * 5);
     kickE *= 0.93;
-    const target = state === "listening" ? level : state === "speaking" ? 0.2 + kickE * 0.8 : state === "thinking" ? 0.45 : 0.08 + 0.04 * Math.sin(t * 1.4);
+    const target = state === "listening" ? level : state === "speaking" ? 0.2 + kickE * 0.8 : think ? 0.45 : 0.08 + 0.04 * Math.sin(t * 1.4);
     energy += (target - energy) * 0.18;
-    g.clearRect(0, 0, W, H);
-    const gl = g.createRadialGradient(cx, cy, R * 0.2, cx, cy, R * (2.1 + energy));
+    g.globalCompositeOperation = "source-over"; g.clearRect(0, 0, W, H);
+    g.globalCompositeOperation = "lighter";            // les lumières s'additionnent : effet de halo
+    // halos
+    const hr = Math.min(W, H) / 2, r1 = Math.min(R * (1.9 + energy * 0.6), hr), r2 = Math.min(R * (2.3 + energy * 0.5), hr);   // jamais plus grand que le canevas (pas de bord coupé)
+    let gl = g.createRadialGradient(cx, cy, R * 0.2, cx, cy, r1);
     gl.addColorStop(0, `rgba(${c},${0.32 + energy * 0.35})`); gl.addColorStop(1, `rgba(${c},0)`);
-    g.fillStyle = gl; g.beginPath(); g.arc(cx, cy, R * 2.4, 0, 7); g.fill();
-    g.fillStyle = `rgba(${c},${0.12 + energy * 0.3})`; g.strokeStyle = `rgba(${c},.95)`; g.lineWidth = 2 * d;
-    g.beginPath(); g.arc(cx, cy, R * (0.58 + energy * 0.2), 0, 7); g.fill(); g.stroke();
-    const spin = state === "thinking" ? 2.4 : state === "listening" ? 0.8 : 0.3;
-    for (let i = 0; i < 4; i++) {                      // anneaux segmentés en rotation
+    g.fillStyle = gl; g.beginPath(); g.arc(cx, cy, r1, 0, TAU); g.fill();
+    gl = g.createRadialGradient(cx, cy, R * 1.2, cx, cy, r2);
+    gl.addColorStop(0, `rgba(${c},${0.05 + energy * 0.1})`); gl.addColorStop(1, `rgba(${c},0)`);
+    g.fillStyle = gl; g.beginPath(); g.arc(cx, cy, r2, 0, TAU); g.fill();
+    // particules en orbite
+    const spin = think ? 2.2 : state === "listening" ? 0.8 : 0.3, sc = 1 + energy * 0.2;
+    const pts = orbit.map((p) => {
+      const a = p.a + t * p.sp * (0.5 + spin), rr = p.r * (think ? 0.8 + 0.2 * Math.sin(t * 3 + p.k) : 1) * sc;
+      const x0 = Math.sin(p.ph) * Math.cos(a), z0 = Math.sin(p.ph) * Math.sin(a), y0 = Math.cos(p.ph);
+      const y = y0 * 0.9 - z0 * 0.44, z = y0 * 0.44 + z0 * 0.9, k = 1 / (1 - z * 0.2), dep = (z + 1) / 2;
+      return { x: cx + x0 * rr * R * k, y: cy + y * rr * R * k, s: p.sz * d * (0.55 + dep * 0.9) * (1 + energy * 0.5), al: Math.min(1, (0.12 + dep * 0.7) * (0.55 + energy * 0.7) * (0.75 + 0.25 * Math.sin(t * 2 + p.k))) };
+    });
+    if (!rm) {                                         // fils entre particules proches (réseau)
+      g.lineWidth = d * 0.8; const lim = R * 0.5;
+      for (let i = 0; i < 60; i++) for (let j = i + 1; j < 60; j++) {
+        const dx = pts[i].x - pts[j].x, dy = pts[i].y - pts[j].y, q = Math.hypot(dx, dy);
+        if (q < lim) { g.strokeStyle = `rgba(${c},${(1 - q / lim) * 0.28 * (0.5 + energy)})`; g.beginPath(); g.moveTo(pts[i].x, pts[i].y); g.lineTo(pts[j].x, pts[j].y); g.stroke(); }
+      }
+    }
+    for (const q of pts) { g.fillStyle = `rgba(${c},${q.al})`; g.beginPath(); g.arc(q.x, q.y, q.s, 0, TAU); g.fill(); }
+    // ondes de choc à chaque mot prononcé
+    if (kickE > 0.5 && ms - lastRip > 230 && rip.length < 5) { rip.push({ r: R * 0.7, a: 0.7 }); lastRip = ms; }
+    g.lineWidth = 2 * d;
+    for (let i = rip.length - 1; i >= 0; i--) {
+      const q = rip[i]; q.r += R * 0.022; q.a *= 0.955; if (q.a < 0.03) { rip.splice(i, 1); continue; }
+      g.strokeStyle = `rgba(${c},${q.a})`; g.beginPath(); g.arc(cx, cy, q.r, 0, TAU); g.stroke();
+    }
+    // noyau : sphère lumineuse avec reflet et arcs de plasma
+    const rc = R * (0.58 + energy * 0.2), cg = g.createRadialGradient(cx - rc * 0.3, cy - rc * 0.35, rc * 0.05, cx, cy, rc);
+    cg.addColorStop(0, `rgba(255,255,255,${0.35 + energy * 0.3})`); cg.addColorStop(0.4, `rgba(${c},${0.5 + energy * 0.3})`); cg.addColorStop(1, `rgba(${c},0.12)`);
+    g.fillStyle = cg; g.beginPath(); g.arc(cx, cy, rc, 0, TAU); g.fill();
+    g.lineWidth = 2 * d; g.strokeStyle = `rgba(${c},.95)`; g.stroke();
+    g.lineWidth = d;
+    for (let i = 0; i < 3; i++) { const a = t * (0.6 + i * 0.35) * (i % 2 ? -1 : 1) + i * 2; g.strokeStyle = `rgba(255,255,255,${0.12 + energy * 0.2})`; g.beginPath(); g.arc(cx, cy, rc * (0.45 + i * 0.17), a, a + 1.4 + energy); g.stroke(); }
+    // anneaux segmentés en rotation, avec une étincelle en tête de chaque segment
+    for (let i = 0; i < 4; i++) {
       const rr = R * (1.05 + i * 0.26) * (1 + energy * 0.05 * (i + 1)), dir = i % 2 ? -1 : 1, n = 3 + i * 2;
       g.lineWidth = (i === 0 ? 3 : 1.5) * d; g.strokeStyle = `rgba(${c},${0.85 - i * 0.18})`;
-      for (let k = 0; k < n; k++) { const a = t * spin * dir * (1 + i * 0.35) + (k * 6.283) / n; g.beginPath(); g.arc(cx, cy, rr, a, a + (6.283 / n) * (0.55 - i * 0.05)); g.stroke(); }
+      for (let k = 0; k < n; k++) {
+        const a = t * spin * dir * (1 + i * 0.35) + (k * TAU) / n, e = a + (TAU / n) * (0.55 - i * 0.05);
+        g.beginPath(); g.arc(cx, cy, rr, a, e); g.stroke();
+        g.fillStyle = "rgba(255,255,255,.85)"; g.beginPath(); g.arc(cx + Math.cos(e) * rr, cy + Math.sin(e) * rr, 2 * d, 0, TAU); g.fill();
+      }
     }
-    if (state === "thinking") {                        // balayage
+    if (think) {                                       // balayage
       const a = t * 4; g.lineWidth = 4 * d; g.strokeStyle = `rgba(${c},1)`;
       g.beginPath(); g.arc(cx, cy, R * 1.05, a, a + 0.9); g.stroke();
     }
     if (state === "listening" || state === "speaking") { // barres radiales = voix
       g.lineWidth = 2 * d; g.strokeStyle = `rgba(${c},.9)`;
       for (let k = 0; k < 72; k++) {
-        const a = (k / 72) * 6.283, len = R * (0.08 + energy * 0.7 * (0.5 + 0.5 * Math.sin(k * 1.7 + t * 9) * Math.cos(k * 0.6 - t * 5)));
+        const a = (k / 72) * TAU, len = R * (0.08 + energy * 0.7 * (0.5 + 0.5 * Math.sin(k * 1.7 + t * 9) * Math.cos(k * 0.6 - t * 5)));
         g.beginPath(); g.moveTo(cx + Math.cos(a) * R * 0.66, cy + Math.sin(a) * R * 0.66); g.lineTo(cx + Math.cos(a) * (R * 0.66 + len), cy + Math.sin(a) * (R * 0.66 + len)); g.stroke();
       }
     }
-    g.lineWidth = d; g.strokeStyle = `rgba(${c},.35)`;  // graduations
-    for (let k = 0; k < 90; k++) { const a = (k / 90) * 6.283, r1 = R * 2.15, r2 = r1 + (k % 5 ? 6 : 14) * d; g.beginPath(); g.moveTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1); g.lineTo(cx + Math.cos(a) * r2, cy + Math.sin(a) * r2); g.stroke(); }
+    // étincelles : jaillissent du noyau quand Jarvis parle ou écoute, aspirées vers lui quand il réfléchit
+    const rate = rm ? 0 : state === "idle" ? 0.04 : think ? 0.9 : 0.25 + energy * 2.4;
+    for (let n = rate; n > 0; n--) if (Math.random() < Math.min(1, n) && spark.length < 280) {
+      const a = Math.random() * TAU;
+      if (think) { const r0 = R * (2.3 + Math.random() * 0.8); spark.push({ x: cx + Math.cos(a) * r0, y: cy + Math.sin(a) * r0, vx: 0, vy: 0, in: 1, life: 1, sz: 0.8 + Math.random() * 1.4 }); }
+      else { const v = R * (0.006 + Math.random() * 0.012) * (1 + energy * 2.5); spark.push({ x: cx + Math.cos(a) * R * 0.62, y: cy + Math.sin(a) * R * 0.62, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 1, sz: 0.7 + Math.random() * 1.6 }); }
+    }
+    for (let i = spark.length - 1; i >= 0; i--) {
+      const q = spark[i];
+      if (q.in) {
+        const dx = cx - q.x, dy = cy - q.y, r = Math.hypot(dx, dy) || 1, ar = R * 0.0004;
+        q.vx = (q.vx + (dx / r) * ar - (dy / r) * ar * 0.7) * 0.97; q.vy = (q.vy + (dy / r) * ar + (dx / r) * ar * 0.7) * 0.97;
+        q.life -= 0.004; if (r < R * 0.65) q.life = 0;
+      } else q.life -= 0.014;
+      if (q.life <= 0) { spark.splice(i, 1); continue; }
+      q.x += q.vx; q.y += q.vy;
+      g.lineWidth = q.sz * d; g.lineCap = "round"; g.strokeStyle = `rgba(${c},${Math.min(1, q.life) * 0.85})`;
+      g.beginPath(); g.moveTo(q.x - q.vx * 3, q.y - q.vy * 3); g.lineTo(q.x, q.y); g.stroke();
+    }
+    g.lineCap = "butt";
+    g.lineWidth = d; g.strokeStyle = `rgba(${c},.35)`;  // graduations (rotation lente)
+    for (let k = 0; k < 90; k++) { const a = (k / 90) * TAU + t * 0.04, r1 = R * 2.15, r2 = r1 + (k % 5 ? 6 : 14) * d; g.beginPath(); g.moveTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1); g.lineTo(cx + Math.cos(a) * r2, cy + Math.sin(a) * r2); g.stroke(); }
   }
   requestAnimationFrame(frame);
 
