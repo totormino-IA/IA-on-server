@@ -35,29 +35,33 @@ window.IMP = (() => {
 
   /* ---------- Pistes et état de relecture : chiffrés dans le navigateur ---------- */
   async function loadFinds() {
-    const { data } = await sb.from("improve_findings").select("id,content_enc,status,created_at").order("created_at");
+    const { data, error } = await sb.from("improve_findings").select("id,content_enc,status,created_at").order("created_at");
+    if (error) throw new Error("table improve_findings : " + error.message);
     FIND = [];
     for (const r of data ?? []) { try { FIND.push({ id: r.id, status: r.status, ...JSON.parse(await decrypt(r.content_enc, aad(r.id))) }); } catch {} }
   }
   async function loadState() {
     reviewed = new Set();
-    const { data } = await sb.from("improve_state").select("content_enc").maybeSingle();
+    const { data, error } = await sb.from("improve_state").select("content_enc").maybeSingle();
+    if (error) throw new Error("table improve_state : " + error.message);
     if (data) { try { for (const k of JSON.parse(await decrypt(data.content_enc, stateAad()))) reviewed.add(k); } catch {} }
   }
   async function saveState() {
     let arr = [...reviewed]; if (arr.length > 3000) { arr = arr.slice(-3000); reviewed = new Set(arr); }
-    await sb.from("improve_state").upsert({ user_id: USER_ID, content_enc: await encrypt(JSON.stringify(arr), stateAad()), updated_at: new Date().toISOString() });
+    const { error } = await sb.from("improve_state").upsert({ user_id: USER_ID, content_enc: await encrypt(JSON.stringify(arr), stateAad()), updated_at: new Date().toISOString() });
+    if (error) throw new Error("table improve_state : " + error.message);
   }
   async function addFinding(path, focus, f) {
     const k = norm(path + " " + f.title);
     if (FIND.some((x) => x.k === k)) return false;
     const id = crypto.randomUUID(), obj = { k, path, focus, title: f.title, sev: f.severity, detail: f.detail, sugg: f.suggestion };
     const { error } = await sb.from("improve_findings").insert({ id, content_enc: await encrypt(JSON.stringify(obj), aad(id)) });
-    if (error) return false;
+    if (error) { if (error.code === "P0001") return false; throw new Error("table improve_findings : " + error.message); }   // P0001 = plafond de pistes atteint
     FIND.push({ id, status: "new", ...obj }); return true;
   }
   async function markFinding(id, status) {
-    await sb.from("improve_findings").update({ status }).eq("id", id);
+    const { error } = await sb.from("improve_findings").update({ status }).eq("id", id);
+    if (error) console.warn("improve_findings :", error.message);
     const f = FIND.find((x) => x.id === id); if (f) f.status = status;
   }
 
@@ -182,7 +186,7 @@ window.IMP = (() => {
     $("imp").hidden = false; $("imp-research").checked = researchOn(); renderFinds();
     say_("Chargement…");
     try { await loadBranches(); await loadFinds(); renderFinds(); say_(writable() ? "Branche de travail : " + branch + ". Jusqu'à " + DAILY_CAP + " relectures par jour." : "Aucune branche de travail : crée-en une avec « Nouvelle branche »."); }
-    catch (e) { say_("Fonction « improve » injoignable (" + e.message + "). L'as-tu déployée ?"); }
+    catch (e) { say_("Chargement impossible : " + e.message); }
   }
   $("btn-imp").onclick = openPanel;
   $("imp-close").onclick = () => ($("imp").hidden = true);

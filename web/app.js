@@ -109,7 +109,8 @@ const SENSITIVE = /(mot de passe|password|passphrase|\bmdp\b|\bpin\b|code secret
 const cleanMem = (s) => String(s || "").replace(/\[\[|\]\]/g, " ").replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim();
 
 async function loadMem() {
-  const { data } = await sb.from("memories").select("id,content_enc,created_at").order("created_at");
+  const { data, error } = await sb.from("memories").select("id,content_enc,created_at").order("created_at");
+  if (error) addMsg("assistant", "Mémoire inaccessible : " + error.message, "keep");
   MEM = [];
   for (const r of data ?? []) {
     try { const o = JSON.parse(await decrypt(r.content_enc, memAad(r.id))); MEM.push({ id: r.id, text: o.t, scope: o.s === "projet" ? "projet" : "long", projet: o.p || "" }); } catch {}
@@ -183,7 +184,7 @@ async function proposeMem(raw) {
   const c = checkMem(raw); if (!c.m) return;
   const where = c.m.scope === "projet" ? " pour le projet " + c.m.projet : " sur le long terme";
   if (await confirmVoice("Veux-tu que je retienne" + where + " : " + c.m.text + " ? Dis oui ou non.")) {
-    try { await saveMem(c.m); say("C'est retenu."); } catch { say("Je n'ai pas réussi à l'enregistrer."); }
+    try { await saveMem(c.m); say("C'est retenu."); } catch (e) { addMsg("assistant", "Erreur mémoire : " + (e.message || e), "keep"); say("Je n'ai pas réussi à l'enregistrer."); }
   } else say("D'accord, je ne retiens rien.");
 }
 // Commandes vocales de mémoire, traitées sur place. Renvoie true si la phrase a été prise en charge.
@@ -214,7 +215,7 @@ async function memCommand(t) {
     if (!memOn()) { say("La mémoire est en pause. Dis « réactive la mémoire » d'abord."); return true; }
     const c = checkMem({ text: m[1], scope: "long" });
     if (!c.m) { say({ long: "C'est trop long : résume-moi ça en une phrase.", sensible: "Je préfère ne pas retenir ça : c'est une information sensible.", plein: "Ma mémoire est pleine. Demande-moi d'oublier quelque chose.", doublon: "Je le savais déjà." }[c.err] || "Je ne peux pas retenir ça."); return true; }
-    try { await saveMem(c.m); say("C'est noté : " + c.m.text); } catch { say("Je n'ai pas réussi à l'enregistrer."); }
+    try { await saveMem(c.m); say("C'est noté : " + c.m.text); } catch (e) { addMsg("assistant", "Erreur mémoire : " + (e.message || e), "keep"); say("Je n'ai pas réussi à l'enregistrer."); }
     return true;
   }
   return false;
