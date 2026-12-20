@@ -40,8 +40,12 @@ def stats(x_token: str = Header("")):
     if now_proc - _process_cache["t"] > 5:
         per = defaultdict(int)
         for p in psutil.process_iter(["name", "memory_info"]):
-            if p.info["memory_info"]:
-                per[p.info["name"]] += p.info["memory_info"].rss
+            try:
+                info = p.info
+            except (psutil.AccessDenied, psutil.NoSuchProcess):
+                continue
+            if info["memory_info"]:
+                per[info["name"]] += info["memory_info"].rss
         _process_cache["top"] = sorted(per.items(), key=lambda x: -x[1])[:3]
         _process_cache["t"] = now_proc
     top = _process_cache["top"]
