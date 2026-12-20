@@ -1,0 +1,43 @@
+name: Sync branches from main
+
+on:
+  push:
+    branches:
+      - main
+
+jobs:
+  merge-main:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Configure Git
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+      - name: Merge main into other branches
+        run: |
+          git fetch origin '+refs/heads/*:refs/remotes/origin/*'
+
+          for branch in $(git for-each-ref --format='%(refname:short)' refs/remotes/origin | sed 's|^origin/||'); do
+            if [ "$branch" = "main" ] || [ "$branch" = "HEAD" ]; then
+              continue
+            fi
+
+            echo "=== Syncing $branch with main ==="
+            git checkout -B "$branch" "origin/$branch"
+
+            if git merge --no-edit origin/main; then
+              git push origin "$branch"
+            else
+              echo "Conflict detected on $branch. Aborting merge for this branch."
+              git merge --abort
+            fi
+          done
