@@ -353,10 +353,7 @@ async function send(text) {
       }
     }
     if ((out.match(/\[\[FILE:/g) || []).length > (out.match(/\[\[\/FILE\]\]/g) || []).length) out += "\n[[/FILE]]";   // réponse coupée : on ferme le bloc
-<<<<<<< ours
-=======
     const wantShow = /\[\[SHOW\]\]/.test(out); out = out.replace(/\s*\[\[SHOW\]\]/g, "");   // l'IA demande à ouvrir la fenêtre complète
->>>>>>> theirs
     const { text: shown, raw: prop } = takeMemTag(out);   // la balise de proposition ne s'affiche ni ne se lit ni ne s'enregistre
     if (!shown) { setMsgContent(el, "assistant", "(réponse vide)"); } else {
       setMsgContent(el, "assistant", shown); out = shown;
@@ -512,13 +509,8 @@ async function speakCloud(text, id, done, fallback) {
   playing = false; setStatus("Prêt"); done();
 }
 function speak(text, after) {
-<<<<<<< ours
-  const done = () => { playing = false; HUD.setState("idle"); if (after) after(); else resumeWake(); };
-  token++; stopCur(); playing = false;   // coupe toute lecture en cours (cloud ou locale)
-=======
   const done = () => { playing = false; HUD.setState("idle"); toBar({ t: "speaking", on: false }); if (after) after(); else resumeWake(); };
   token++; stopCur(); playing = false; toBar({ t: "speaking", on: true });   // coupe toute lecture en cours (cloud ou locale)
->>>>>>> theirs
   const id = localStorage.getItem("jarvis_voice") || "", cloud = /^(gem|piper):/.test(id);
   if (!$("tts").checked || (!cloud && !window.speechSynthesis)) { done(); return; }
   const clean = text
