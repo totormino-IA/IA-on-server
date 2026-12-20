@@ -436,11 +436,7 @@ function startRec(m) {
 $("btn-mic").onclick = () => (mode === "once" ? stopRec() : startRec("once"));
 $("wake").onchange = () => ($("wake").checked ? startRec("wake") : stopRec());
 // Reprend l'écoute du mot « Jarvis » quand plus rien ne se passe
-<<<<<<< ours
-function resumeWake() { if ($("wake").checked && !rec && !busy && !playing && !(window.speechSynthesis && (speechSynthesis.speaking || speechSynthesis.pending))) startRec("wake"); }
-=======
 function resumeWake() { if ($("wake").checked && !BAR && !rec && !busy && !playing && !(window.speechSynthesis && (speechSynthesis.speaking || speechSynthesis.pending))) startRec("wake"); }
->>>>>>> theirs
 // after() est appelé quand la lecture est finie (ou tout de suite si la voix est coupée)
 
 /* ---------- Voix : navigateur (id = voiceURI), Gemini ("gem:Kore") ou Piper local ("piper:fr_FR-siwis-medium") ---------- */
