@@ -1,7 +1,4 @@
-// Proxy LLM : les clés API restent ici (secrets Supabase), jamais dans le navigateur.
-// Seul OWNER_ID (ton compte) peut l'appeler. Bascule automatique sur le fournisseur suivant si quota atteint.
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
-
+// Proxy LLM : clés API en secrets, accès réservé à OWNER_ID, bascule entre fournisseurs.
 const ORIGIN = Deno.env.get("ALLOWED_ORIGIN") ?? "";
 const cors = {
   "Access-Control-Allow-Origin": ORIGIN,
@@ -27,18 +24,34 @@ const providers: Provider[] = [
 const json = (o: unknown, status = 200) =>
   new Response(JSON.stringify(o), { status, headers: { ...cors, "Content-Type": "application/json" } });
 
+// fetch avec délai maximum pour obtenir la réponse (le flux de texte, lui, n'est pas coupé)
+async function fetchTimeout(url: string, init: RequestInit, ms: number) {
+  const ac = new AbortController();
+  const t = setTimeout(() => ac.abort(), ms);
+  try { return await fetch(url, { ...init, signal: ac.signal }); } finally { clearTimeout(t); }
+}
+
+// Vérifie le jeton de l'utilisateur directement auprès de Supabase Auth (sans bibliothèque)
+async function getUserId(req: Request): Promise<string | null> {
+  const auth = req.headers.get("Authorization") ?? "";
+  const apikey = req.headers.get("apikey") ?? Deno.env.get("SUPABASE_ANON_KEY") ?? "";
+  try {
+    const r = await fetchTimeout(`${Deno.env.get("SUPABASE_URL")}/auth/v1/user`,
+      { headers: { Authorization: auth, apikey } }, 8000);
+    if (!r.ok) return null;
+    return (await r.json()).id ?? null;
+  } catch { return null; }
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
-  if (req.method !== "POST") return json({ error: "method" }, 405);
+  if (req.method !== "POST") return json({ error: "méthode non autorisée" }, 405);
 
-  const supabase = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!, {
-    global: { headers: { Authorization: req.headers.get("Authorization") ?? "" } },
-  });
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user || user.id !== Deno.env.get("OWNER_ID")) return json({ error: "interdit" }, 403);
+  const uid = await getUserId(req);
+  if (!uid || uid !== Deno.env.get("OWNER_ID")) return json({ error: "interdit" }, 403);
 
   let body: { messages?: { role: string; content: string }[] };
-  try { body = await req.json(); } catch { return json({ error: "json" }, 400); }
+  try { body = await req.json(); } catch { return json({ error: "json invalide" }, 400); }
   const msgs = (body.messages ?? []).filter((m) =>
     ["user", "assistant", "system"].includes(m.role) && typeof m.content === "string");
   if (!msgs.length || msgs.reduce((n, m) => n + m.content.length, 0) > 80_000) return json({ error: "taille" }, 413);
@@ -46,15 +59,15 @@ Deno.serve(async (req) => {
 
   for (const p of providers) {
     try {
-      const r = await fetch(p.url, {
+      const r = await fetchTimeout(p.url, {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${p.key}` },
         body: JSON.stringify({ model: p.model, stream: true, messages: [{ role: "system", content: SYSTEM }, ...msgs] }),
-      });
+      }, 25000);
       if (r.ok && r.body) {
         return new Response(r.body, { headers: { ...cors, "Content-Type": "text/event-stream", "X-Provider": p.name } });
       }
-      console.log(p.name, "->", r.status); // 429/5xx : on tente le suivant
+      console.log(p.name, "->", r.status, (await r.text()).slice(0, 300));
     } catch (e) { console.log(p.name, "erreur", String(e)); }
   }
   return json({ error: "tous les fournisseurs sont indisponibles (quota ?)" }, 503);
