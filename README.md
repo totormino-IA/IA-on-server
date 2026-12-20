@@ -70,6 +70,16 @@ Trois familles dans la liste : *Navigateur* (voix du système), *Gemini* et *Pip
 - **Piper** (local, 7 voix françaises) : aucun serveur, aucun quota. Au premier usage sur un appareil, le navigateur télécharge le moteur et la voix (environ 20 à 60 Mo) puis les garde. Les fichiers du moteur sont dans `web/vendor/` ; le moteur WASM, le phonémiseur et les modèles viennent de cdnjs, jsdelivr et Hugging Face (autorisés dans la CSP de `index.html`). Piper peut être lent sur un vieux téléphone.
 - Le curseur « Tonalité » ne s'applique qu'aux voix du navigateur ; « Vitesse » marche partout.
 
+<<<<<<< ours
+=======
+## Mode barre (app Windows Tauri) : parler à Jarvis sans la fenêtre
+- Quand tu **fermes (✕) ou réduis** la fenêtre Jarvis, elle se cache et une petite barre apparaît en haut de l'écran ; Jarvis reste actif dans la zone de notification (icône : clic gauche ou « Ouvrir Jarvis » pour rouvrir, « Quitter » pour arrêter).
+- La barre écoute le micro, envoie chaque phrase à la fonction `stt` (Whisper via Groq) et réagit au mot « Jarvis » ; après une question de sa part, elle t'écoute sans mot de réveil. La fenêtre cachée reste le cerveau (chat, mémoire, chiffrement) et répond à voix haute.
+- Jarvis sait qu'il est dans la barre : il répond court et, s'il doit te montrer quelque chose (code, fichier, tableau, long texte), il te le dit et la fenêtre complète s'ouvre toute seule.
+- Mise en place : `npx supabase functions deploy stt` (réutilise `GROQ_API_KEY` ; modèle réglable par `GROQ_STT_MODEL`), puis recompile l'app (`cargo tauri build`). **Déverrouille Jarvis au moins une fois** après chaque lancement : la barre reçoit alors sa session de la fenêtre principale.
+- Limites : la transcription passe par Groq (quota gratuit, chaque phrase captée compte) ; le texte parlé part chez Groq. Dans une pièce bruyante ou avec une télé allumée, la barre peut envoyer des phrases inutiles : le bouton **Micro** de la barre la coupe.
+
+>>>>>>> theirs
 ## Reprise de conversation
 À chaque déverrouillage, Jarvis rouvre la conversation qui contient le **message le plus récent** (pas seulement la dernière créée). « Nouvelle conversation » reste disponible ; au lancement suivant, il reprend la dernière conversation active.
 

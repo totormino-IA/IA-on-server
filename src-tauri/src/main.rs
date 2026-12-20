@@ -3,6 +3,9 @@
 use serde::Serialize;
 use std::{collections::HashMap, sync::Mutex, time::Instant};
 use sysinfo::{Disks, Networks, ProcessesToUpdate, System};
+use tauri::menu::{MenuBuilder, MenuItemBuilder};
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+use tauri::{AppHandle, Manager, PhysicalPosition, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 
 struct State { sys: System, nets: Networks, disks: Disks, last: Instant, prev_tx: u64, prev_rx: u64 }
 
@@ -51,12 +54,82 @@ fn stats(st: tauri::State<Mutex<State>>) -> Stats {
     }
 }
 
+// Mode barre : fenêtre principale fermée ou réduite -> elle se cache et une petite barre apparaît en haut de l'écran.
+// La barre (web/bar.html) écoute le micro ; la fenêtre principale, cachée, reste le « cerveau » (chat, mémoire, chiffrement).
+fn bar_mode(app: &AppHandle, on: bool) {
+    let (Some(main), Some(bar)) = (app.get_webview_window("main"), app.get_webview_window("bar")) else { return };
+    if on {
+        let _ = main.hide();
+        if let (Ok(Some(m)), Ok(sz)) = (bar.primary_monitor(), bar.outer_size()) {
+            let x = m.position().x + (m.size().width as i32 - sz.width as i32) / 2;
+            let y = m.position().y + (8.0 * m.scale_factor()) as i32;
+            let _ = bar.set_position(PhysicalPosition::new(x, y));
+        }
+        let _ = bar.show();
+        let _ = bar.set_always_on_top(true);
+    } else {
+        let _ = bar.hide();
+        let _ = main.unminimize();
+        let _ = main.show();
+        let _ = main.set_focus();
+    }
+    let _ = main.eval(&format!("window.__fromBar&&window.__fromBar({{t:'{}'}})", if on { "on" } else { "off" }));
+    let _ = bar.eval(&format!("window.__barOn&&window.__barOn({})", on));
+}
+
+// Relais entre les deux fenêtres : le message est du JSON validé, transmis à une fonction globale de l'autre fenêtre.
+fn relay(app: &AppHandle, label: &str, func: &str, msg: &str) {
+    if serde_json::from_str::<serde_json::Value>(msg).is_err() { return; }
+    if let Some(w) = app.get_webview_window(label) {
+        let _ = w.eval(&format!("window.{func}&&window.{func}({msg})"));
+    }
+}
+#[tauri::command] fn to_bar(app: AppHandle, msg: String) { relay(&app, "bar", "__fromMain", &msg); }
+#[tauri::command] fn to_main(app: AppHandle, msg: String) { relay(&app, "main", "__fromBar", &msg); }
+#[tauri::command] fn show_main(app: AppHandle) { bar_mode(&app, false); }
+
 fn main() {
     let mut sys = System::new();
     sys.refresh_cpu_usage();
     tauri::Builder::default()
+<<<<<<< ours
         .manage(Mutex::new(State { sys, nets: Networks::new_with_refreshed_list(), disks: Disks::new_with_refreshed_list(), last: Instant::now(), prev_tx: 0, prev_rx: 0 }))
         .invoke_handler(tauri::generate_handler![stats])
+=======
+        .manage(Mutex::new(State { sys, nets: Networks::new_with_refreshed_list(), last: Instant::now() }))
+        .invoke_handler(tauri::generate_handler![stats, to_bar, to_main, show_main])
+        .setup(|app| {
+            WebviewWindowBuilder::new(app, "bar", WebviewUrl::App("bar.html".into()))
+                .title("Jarvis barre").inner_size(640.0, 64.0).decorations(false).transparent(true).shadow(false)
+                .always_on_top(true).skip_taskbar(true).resizable(false).visible(false).focused(false)
+                .build()?;
+            let open = MenuItemBuilder::with_id("open", "Ouvrir Jarvis").build(app)?;
+            let quit = MenuItemBuilder::with_id("quit", "Quitter").build(app)?;
+            let menu = MenuBuilder::new(app).items(&[&open, &quit]).build()?;
+            let mut tray = TrayIconBuilder::new().menu(&menu).tooltip("Jarvis")
+                .on_menu_event(|app, event| match event.id().as_ref() {
+                    "open" => bar_mode(app, false),
+                    "quit" => app.exit(0),
+                    _ => {}
+                })
+                .on_tray_icon_event(|tray, event| {
+                    if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = event {
+                        bar_mode(tray.app_handle(), false);
+                    }
+                });
+            if let Some(icon) = app.default_window_icon() { tray = tray.icon(icon.clone()); }
+            tray.build(app)?;
+            Ok(())
+        })
+        .on_window_event(|window, event| {
+            if window.label() != "main" { return; }
+            match event {
+                WindowEvent::CloseRequested { api, .. } => { api.prevent_close(); bar_mode(window.app_handle(), true); }
+                WindowEvent::Resized(_) => { if window.is_minimized().unwrap_or(false) { bar_mode(window.app_handle(), true); } }
+                _ => {}
+            }
+        })
+>>>>>>> theirs
         .run(tauri::generate_context!())
         .expect("erreur au lancement de Jarvis");
 }
