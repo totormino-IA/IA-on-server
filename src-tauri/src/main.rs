@@ -4,7 +4,7 @@ use serde::Serialize;
 use std::{collections::HashMap, sync::Mutex, time::Instant};
 use sysinfo::{Disks, Networks, ProcessesToUpdate, System};
 
-struct State { sys: System, nets: Networks, last: Instant, prev_tx: u64, prev_rx: u64 }
+struct State { sys: System, nets: Networks, disks: Disks, last: Instant, prev_tx: u64, prev_rx: u64 }
 
 #[derive(Serialize)]
 struct Stats {
@@ -28,7 +28,7 @@ fn stats(st: tauri::State<Mutex<State>>) -> Stats {
     s.nets.refresh(true);
     let (mut tx, mut rx) = (0u64, 0u64);
     for (_, n) in s.nets.iter() { tx += n.transmitted(); rx += n.received(); }
-    let disks = Disks::new_with_refreshed_list();
+    s.disks.refresh_list(); let disks = &s.disks;
     let dtot: u64 = disks.iter().map(|d| d.total_space()).sum();
     let dfree: u64 = disks.iter().map(|d| d.available_space()).sum();
     let mut per: HashMap<String, u64> = HashMap::new();
@@ -55,7 +55,7 @@ fn main() {
     let mut sys = System::new();
     sys.refresh_cpu_usage();
     tauri::Builder::default()
-        .manage(Mutex::new(State { sys, nets: Networks::new_with_refreshed_list(), last: Instant::now(), prev_tx: 0, prev_rx: 0 }))
+        .manage(Mutex::new(State { sys, nets: Networks::new_with_refreshed_list(), disks: Disks::new_with_refreshed_list(), last: Instant::now(), prev_tx: 0, prev_rx: 0 }))
         .invoke_handler(tauri::generate_handler![stats])
         .run(tauri::generate_context!())
         .expect("erreur au lancement de Jarvis");
