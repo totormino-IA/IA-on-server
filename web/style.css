@@ -39,6 +39,9 @@ input,textarea{background:rgba(8,19,29,.85);border:1px solid var(--line);border-
 .m.assistant pre{background:#050d14;border:1px solid var(--line);border-radius:4px;padding:.55rem .7rem;overflow-x:auto}
 .m.assistant code{font:13.5px/1.45 ui-monospace,Consolas,monospace;background:rgba(79,216,255,.08);padding:.08rem .3rem;border-radius:3px}
 .m.assistant pre code{background:none;padding:0}
+.fcard{margin:.5rem 0;padding:.5rem .65rem;border:1px solid var(--line);border-radius:6px;background:rgba(79,216,255,.06);font-size:.92rem}
+.fcard summary{cursor:pointer;margin-top:.4rem;color:var(--dim)}
+.fcard pre{max-height:40vh;overflow:auto;margin:.4rem 0 0;white-space:pre;font:12.5px/1.45 ui-monospace,Consolas,monospace}
 .m.assistant blockquote{border-left:2px solid var(--line);padding-left:.7rem;color:var(--dim)}
 .m.assistant table{border-collapse:collapse;display:block;overflow-x:auto}
 .m.assistant th,.m.assistant td{border:1px solid var(--line);padding:.3rem .55rem;font-size:.9rem}

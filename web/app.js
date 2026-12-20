@@ -132,9 +132,29 @@ function renderMarkdown(md) {
   });
 }
 
+/* ---------- Fichiers créés par Jarvis : [[FILE:nom.ext]]contenu[[/FILE]] → carte avec bouton de téléchargement ---------- */
+const FILE_RE = /\[\[FILE:([^\]\n]+)\]\]\n?([\s\S]*?)\n?\[\[\/FILE\]\]/g;
+const fileName = (n) => n.trim().replace(/[\\/:*?"<>|\u0000-\u001f]+/g, "_").replace(/^\.+/, "").slice(0, 80) || "fichier.txt";
+function fileCard(name, body, done) {
+  const d = document.createElement("div"), fn = fileName(name), n = body.split("\n").length; d.className = "fcard";
+  if (!done) { d.textContent = "… " + fn + " (création en cours, " + n + " lignes)"; return d; }
+  const b = document.createElement("button"); b.type = "button"; b.textContent = "⬇ Télécharger " + fn;
+  b.onclick = () => {
+    const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([body], { type: "text/plain;charset=utf-8" })); a.download = fn;
+    document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  };
+  const det = document.createElement("details"), s = document.createElement("summary"), pre = document.createElement("pre");
+  s.textContent = "Aperçu (" + n + " lignes)"; pre.textContent = body;   // textContent : le contenu n'est jamais interprété comme du HTML
+  det.append(s, pre); d.append(b, det); return d;
+}
 function setMsgContent(el, role, text) {
-  if (role === "assistant") el.innerHTML = renderMarkdown(text);
-  else el.textContent = text;
+  if (role !== "assistant") { el.textContent = text; return; }
+  const nodes = [], md = (t) => { if (t.trim()) { const s = document.createElement("div"); s.innerHTML = renderMarkdown(t); nodes.push(...s.childNodes); } };
+  let last = 0;
+  for (const m of text.matchAll(FILE_RE)) { md(text.slice(last, m.index)); nodes.push(fileCard(m[1], m[2], true)); last = m.index + m[0].length; }
+  const rest = text.slice(last), open = rest.match(/\[\[FILE:([^\]\n]+)\]\]\n?([\s\S]*)$/);   // bloc encore en cours de streaming
+  if (open) { md(rest.slice(0, open.index)); nodes.push(fileCard(open[1], open[2], false)); } else md(rest);
+  el.replaceChildren(...nodes);
 }
 function addMsg(role, text, cls = "") {
   const d = document.createElement("div"); d.className = ("m " + role + " " + cls).trim(); setMsgContent(d, role, text);
@@ -268,9 +288,10 @@ async function memCommand(t) {
 }
 const visible = (s) => { const i = s.indexOf("[["); if (i < 0) return s; const r = s.slice(i); return "[[MEM:".startsWith(r) || r.startsWith("[[MEM:") ? s.slice(0, i).trimEnd() : s; };
 function takeMemTag(s) {
+  const keep = []; s = s.replace(FILE_RE, (b) => "\u0000" + (keep.push(b) - 1) + "\u0000");   // le contenu des fichiers n'est jamais interprété
   const m = s.match(/\[\[MEM:(\{[\s\S]*?\})\]\]/); let raw = null;
   if (m) { try { raw = JSON.parse(m[1]); } catch {} }
-  return { text: s.replace(/\[\[MEM:[\s\S]*?\]\]/g, "").replace(/\[\[MEM:[\s\S]*$/, "").trim(), raw };
+  return { text: s.replace(/\[\[MEM:[\s\S]*?\]\]/g, "").replace(/\[\[MEM:[\s\S]*$/, "").trim().replace(/\u0000(\d+)\u0000/g, (_, i) => keep[i]), raw };
 }
 
 /* ---------- Affichage des messages : tous / récents / masqués (aussi à la voix) ---------- */
@@ -312,10 +333,13 @@ async function send(text) {
     const el = addMsg("assistant", "…"); let out = ""; setStatus("Jarvis réfléchit…", true);
     const t0 = performance.now(); let tf = 0; HUD.setState("thinking");
     const { data: { session } } = await sb.auth.getSession();
+    // Seuls les fichiers de la dernière réponse sont rejoués au modèle (le serveur limite la taille totale à 80 000 caractères)
+    const recent = history.slice(-20), la = recent.map((m) => m.role).lastIndexOf("assistant");
+    const sent = recent.map((m, i) => i === la ? m : { ...m, content: m.content.replace(FILE_RE, (_, n) => `(fichier « ${n.trim()} » créé plus tôt, contenu non rejoué)`) });
     const res = await fetch(CONFIG.FUNCTION_URL, {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: "Bearer " + session.access_token, apikey: CONFIG.SUPABASE_ANON_KEY },
-      body: JSON.stringify({ messages: [...ctx, ...history.slice(-20)] }),
+      body: JSON.stringify({ messages: [...ctx, ...sent] }),
     });
     if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || "HTTP " + res.status);
     const prov = res.headers.get("X-Provider") || "—";
@@ -328,6 +352,7 @@ async function send(text) {
         try { const t = JSON.parse(d).choices?.[0]?.delta?.content; if (t) { if (!tf) { tf = performance.now(); HUD.setState("speaking"); } HUD.kick(0.7); out += t; setMsgContent(el, "assistant", visible(out)); $("log").scrollTop = $("log").scrollHeight; } } catch {}
       }
     }
+    if ((out.match(/\[\[FILE:/g) || []).length > (out.match(/\[\[\/FILE\]\]/g) || []).length) out += "\n[[/FILE]]";   // réponse coupée : on ferme le bloc
     const { text: shown, raw: prop } = takeMemTag(out);   // la balise de proposition ne s'affiche ni ne se lit ni ne s'enregistre
     if (!shown) { setMsgContent(el, "assistant", "(réponse vide)"); } else {
       setMsgContent(el, "assistant", shown); out = shown;
@@ -418,6 +443,7 @@ function speak(text, after) {
   const done = () => { HUD.setState("idle"); if (after) after(); else resumeWake(); };
   if (!$("tts").checked || !window.speechSynthesis) { done(); return; }
   const clean = text
+  .replace(/\[\[FILE:([^\]\n]+)\]\][\s\S]*?(?:\[\[\/FILE\]\]|$)/g, (_, n) => " fichier " + n.trim() + ". ")
   .replace(/```[\s\S]*?```/g, " bloc de code. ")
   .replace(/\$\$[\s\S]*?\$\$|\\\[[\s\S]*?\\\]/g, " formule mathématique. ")
   .replace(/\\\([\s\S]*?\\\)|\$[^$\n]+\$/g, " expression. ")
