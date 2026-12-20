@@ -372,7 +372,7 @@ $("input").onkeydown = (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preven
 /* ---------- Voix : dictée, mot de réveil, lecture à voix haute ---------- */
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 let rec = null, mode = null;
-function stopRec() { mode = null; try { rec && rec.abort(); } catch {} rec = null; $("btn-mic").classList.remove("rec"); HUD.mic(false); if (!busy && !speechSynthesis.speaking) HUD.setState("idle"); }
+function stopRec() { mode = null; try { rec && rec.abort(); } catch {} rec = null; $("btn-mic").classList.remove("rec"); HUD.mic(false); if (!busy && !playing && !(window.speechSynthesis && speechSynthesis.speaking)) HUD.setState("idle"); }
 // Mot de réveil tolérant : la reconnaissance vocale transcrit souvent « Jarvis » de travers
 const WAKE_ALIASES = new Set([CONFIG.WAKE_WORD, "jarvis", "jarvi", "jarvice", "jarvisse", "jarvist", "jarves", "djarvis", "charvis", "garvis", "gervais"]);
 // Renvoie { found, cmd } : cmd = ce qui suit le mot de réveil dans la même phrase
@@ -411,25 +411,31 @@ function startRec(m) {
 $("btn-mic").onclick = () => (mode === "once" ? stopRec() : startRec("once"));
 $("wake").onchange = () => ($("wake").checked ? startRec("wake") : stopRec());
 // Reprend l'écoute du mot « Jarvis » quand plus rien ne se passe
-function resumeWake() { if ($("wake").checked && !rec && !busy && !speechSynthesis.speaking && !speechSynthesis.pending) startRec("wake"); }
+function resumeWake() { if ($("wake").checked && !rec && !busy && !playing && !(window.speechSynthesis && (speechSynthesis.speaking || speechSynthesis.pending))) startRec("wake"); }
 // after() est appelé quand la lecture est finie (ou tout de suite si la voix est coupée)
+
+/* ---------- Voix : navigateur (id = voiceURI), Gemini ("gem:Kore") ou Piper local ("piper:fr_FR-siwis-medium") ---------- */
+const GEM_VOICES = "Zephyr Puck Charon Kore Fenrir Leda Orus Aoede Callirrhoe Autonoe Enceladus Iapetus Umbriel Algieba Despina Erinome Algenib Rasalgethi Laomedeia Achernar Alnilam Schedar Gacrux Pulcherrima Achird Zubenelgenubi Vindemiatrix Sadachbia Sadaltager Sulafat".split(" ");
+const PIPER_VOICES = { "fr_FR-siwis-medium": "Siwis (medium)", "fr_FR-siwis-low": "Siwis (légère)", "fr_FR-tom-medium": "Tom (medium)", "fr_FR-gilles-low": "Gilles (légère)",
+  "fr_FR-upmc-medium": "UPMC (medium)", "fr_FR-mls-medium": "MLS (medium)", "fr_FR-mls_1840-low": "MLS 1840 (légère)" };
 function populateVoices() {
-  const sel = $("cfg-voice"); if (!sel || !window.speechSynthesis) return;
-  const voices = speechSynthesis.getVoices().sort((a, b) => (b.lang.startsWith("fr") - a.lang.startsWith("fr")) || a.name.localeCompare(b.name));
+  const sel = $("cfg-voice"); if (!sel) return;
   const saved = localStorage.getItem("jarvis_voice") || "";
+  const br = window.speechSynthesis ? speechSynthesis.getVoices().sort((a, b) => (b.lang.startsWith("fr") - a.lang.startsWith("fr")) || a.name.localeCompare(b.name)) : [];
   sel.replaceChildren();
-  for (const v of voices) {
-    const o = document.createElement("option");
-    o.value = v.voiceURI;
-    o.textContent = `${v.name} (${v.lang})`;
-    if (v.voiceURI === saved || (!saved && v.lang.startsWith("fr") && !sel.querySelector("[selected]"))) o.selected = true;
-    sel.append(o);
-  }
+  const grp = (label, items) => {
+    if (!items.length) return; const g = document.createElement("optgroup"); g.label = label;
+    for (const [v, t] of items) { const o = document.createElement("option"); o.value = v; o.textContent = t; g.append(o); }
+    sel.append(g);
+  };
+  grp("Navigateur", br.map((v) => [v.voiceURI, `${v.name} (${v.lang})`]));
+  grp("Gemini : cloud, très naturelle (marche sur tous tes appareils)", GEM_VOICES.map((n) => ["gem:" + n, n]));
+  grp("Piper : locale, téléchargée une fois par appareil", Object.entries(PIPER_VOICES).map(([k, t]) => ["piper:" + k, t]));
+  const fr = br.find((v) => v.lang.startsWith("fr"));
+  sel.value = saved && [...sel.options].some((o) => o.value === saved) ? saved : fr ? fr.voiceURI : sel.options[0]?.value;
 }
-if (window.speechSynthesis) {
-  speechSynthesis.onvoiceschanged = populateVoices;
-  populateVoices();
-}
+if (window.speechSynthesis) speechSynthesis.onvoiceschanged = populateVoices;
+populateVoices();
 if ($("cfg-voice")) {
   $("cfg-rate").value = localStorage.getItem("jarvis_rate") || "1";
   $("cfg-pitch").value = localStorage.getItem("jarvis_pitch") || "1";
@@ -439,9 +445,52 @@ if ($("cfg-voice")) {
   $("cfg-voice-test").onclick = () => speak("Bonjour, voici ma nouvelle voix.");
 }
 
+let playing = false, token = 0, stopCur = () => {}, piper = null;   // lecture audio en cours / jeton d'annulation / arrêt de l'audio courant
+const loadScript = (src) => new Promise((ok, ko) => { const s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = () => ko(new Error("chargement " + src)); document.head.append(s); });
+async function geminiAudio(text, voice) {
+  const { data: { session } } = await sb.auth.getSession();
+  const r = await fetch(CONFIG.FUNCTION_URL.replace(/\/chat$/, "/tts"), { method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: "Bearer " + session.access_token, apikey: CONFIG.SUPABASE_ANON_KEY },
+    body: JSON.stringify({ text, voice }) });
+  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || "HTTP " + r.status);
+  return r.blob();
+}
+async function piperAudio(text, voiceId) {
+  if (!piper) { await loadScript("vendor/ort.wasm.min.js"); piper = await import("./vendor/vits-web.js"); }
+  return piper.predict({ text, voiceId }, (p) => p.total && setStatus("Téléchargement de la voix… " + Math.round(100 * p.loaded / p.total) + " %", true));
+}
+function playBlob(blob, done) {
+  const url = URL.createObjectURL(blob), a = new Audio(url), k = setInterval(() => HUD.kick(0.6), 120); let over = false;
+  const end = (cb) => { if (over) return; over = true; clearInterval(k); URL.revokeObjectURL(url); stopCur = () => {}; if (cb) cb(); };
+  stopCur = () => { a.pause(); end(); };
+  a.playbackRate = parseFloat(localStorage.getItem("jarvis_rate") || "1");
+  a.onended = a.onerror = () => end(done); a.play().catch(() => end(done));
+}
+async function speakCloud(text, id, done, fallback) {
+  const my = token, gem = id.startsWith("gem:"); playing = true; HUD.setState("speaking");
+  // Gemini : une seule requête (quota gratuit serré). Piper : phrases groupées, la suivante se prépare pendant la lecture.
+  const chunks = []; for (const s of gem ? [text] : (text.match(/[^.!?…\n]+[.!?…]*/g) || [text]).map((x) => x.trim()).filter(Boolean))
+    if (chunks.length && chunks.at(-1).length + s.length < 220) chunks[chunks.length - 1] += " " + s; else chunks.push(s);
+  const make = (c) => { const p = gem ? geminiAudio(c, id.slice(4)) : piperAudio(c, id.slice(6)); p.catch(() => {}); return p; };
+  try {
+    let next = make(chunks[0]);
+    for (let i = 0; i < chunks.length; i++) {
+      const blob = await next; if (my !== token) return;
+      if (i + 1 < chunks.length) next = make(chunks[i + 1]);
+      setStatus("Jarvis parle…", true);
+      await new Promise((ok) => playBlob(blob, ok)); if (my !== token) return;
+    }
+  } catch (e) {
+    if (my !== token) return; playing = false;
+    addMsg("assistant", "Voix « " + id.replace(/^\w+:/, "") + " » indisponible (" + (e.message || e) + ") : voix du navigateur utilisée.", "keep"); fallback(); return;
+  }
+  playing = false; setStatus("Prêt"); done();
+}
 function speak(text, after) {
-  const done = () => { HUD.setState("idle"); if (after) after(); else resumeWake(); };
-  if (!$("tts").checked || !window.speechSynthesis) { done(); return; }
+  const done = () => { playing = false; HUD.setState("idle"); if (after) after(); else resumeWake(); };
+  token++; stopCur(); playing = false;   // coupe toute lecture en cours (cloud ou locale)
+  const id = localStorage.getItem("jarvis_voice") || "", cloud = /^(gem|piper):/.test(id);
+  if (!$("tts").checked || (!cloud && !window.speechSynthesis)) { done(); return; }
   const clean = text
   .replace(/\[\[FILE:([^\]\n]+)\]\][\s\S]*?(?:\[\[\/FILE\]\]|$)/g, (_, n) => " fichier " + n.trim() + ". ")
   .replace(/```[\s\S]*?```/g, " bloc de code. ")
@@ -449,6 +498,8 @@ function speak(text, after) {
   .replace(/\\\([\s\S]*?\\\)|\$[^$\n]+\$/g, " expression. ")
   .replace(/[*_#`>]/g, "")
   .slice(0, 1500);
+  const browser = () => {
+  if (!window.speechSynthesis) { done(); return; }
   const u = new SpeechSynthesisUtterance(clean); u.lang = "fr-FR";
   const voices = speechSynthesis.getVoices();
   const saved = localStorage.getItem("jarvis_voice");
@@ -461,6 +512,9 @@ function speak(text, after) {
   u.onerror = (e) => { if (e.error !== "interrupted" && e.error !== "canceled") done(); };
   u.onend = done;
   speechSynthesis.cancel(); speechSynthesis.speak(u);
+  };
+  if (rec) stopRec();
+  if (cloud) speakCloud(clean, id, done, browser); else browser();
 }
 
 

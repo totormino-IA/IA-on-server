@@ -64,6 +64,12 @@ Dictée et mot « Jarvis » : Chrome/Edge/Safari (pas Firefox). La reconnaissanc
 - Oublier un souvenir ne supprime pas les anciennes conversations où tu en as parlé : supprime-les aussi si besoin.
 
 
+## Voix supplémentaires (bouton **Personnaliser** → Voix)
+Trois familles dans la liste : *Navigateur* (voix du système), *Gemini* et *Piper*.
+- **Gemini** (cloud, 30 voix naturelles, marche sur tous tes appareils) : réutilise `GEMINI_API_KEY`. Déploie la fonction : `npx supabase functions deploy tts`. Le nom du modèle est réglable : `npx supabase secrets set GEMINI_TTS_MODEL=...` (défaut `gemini-3.8-flash-tts`). Le quota gratuit est limité : en cas d'erreur, Jarvis retombe sur la voix du navigateur et l'indique. Le texte lu part chez Google.
+- **Piper** (local, 7 voix françaises) : aucun serveur, aucun quota. Au premier usage sur un appareil, le navigateur télécharge le moteur et la voix (environ 20 à 60 Mo) puis les garde. Les fichiers du moteur sont dans `web/vendor/` ; le moteur WASM, le phonémiseur et les modèles viennent de cdnjs, jsdelivr et Hugging Face (autorisés dans la CSP de `index.html`). Piper peut être lent sur un vieux téléphone.
+- Le curseur « Tonalité » ne s'applique qu'aux voix du navigateur ; « Vitesse » marche partout.
+
 ## Reprise de conversation
 À chaque déverrouillage, Jarvis rouvre la conversation qui contient le **message le plus récent** (pas seulement la dernière créée). « Nouvelle conversation » reste disponible ; au lancement suivant, il reprend la dernière conversation active.
 
