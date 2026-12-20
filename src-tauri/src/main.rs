@@ -92,11 +92,7 @@ fn main() {
     let mut sys = System::new();
     sys.refresh_cpu_usage();
     tauri::Builder::default()
-<<<<<<< ours
         .manage(Mutex::new(State { sys, nets: Networks::new_with_refreshed_list(), disks: Disks::new_with_refreshed_list(), last: Instant::now(), prev_tx: 0, prev_rx: 0 }))
-        .invoke_handler(tauri::generate_handler![stats])
-=======
-        .manage(Mutex::new(State { sys, nets: Networks::new_with_refreshed_list(), last: Instant::now() }))
         .invoke_handler(tauri::generate_handler![stats, to_bar, to_main, show_main])
         .setup(|app| {
             WebviewWindowBuilder::new(app, "bar", WebviewUrl::App("bar.html".into()))
@@ -107,6 +103,7 @@ fn main() {
             let quit = MenuItemBuilder::with_id("quit", "Quitter").build(app)?;
             let menu = MenuBuilder::new(app).items(&[&open, &quit]).build()?;
             let mut tray = TrayIconBuilder::new().menu(&menu).tooltip("Jarvis")
+                .show_menu_on_left_click(false)
                 .on_menu_event(|app, event| match event.id().as_ref() {
                     "open" => bar_mode(app, false),
                     "quit" => app.exit(0),
@@ -129,7 +126,6 @@ fn main() {
                 _ => {}
             }
         })
->>>>>>> theirs
         .run(tauri::generate_context!())
         .expect("erreur au lancement de Jarvis");
 }
