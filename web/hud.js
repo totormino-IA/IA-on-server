@@ -56,7 +56,7 @@ const HUD = (() => {
   /* ---------- Panneaux (2 = graphique, 1 = jauge, 3 = les deux) ---------- */
   const P = [
     ["Heure", "l", [["clock", "Heure"], ["date", "Date"], ["session", "Session"]]],
-    ["Jarvis", "l", [["prov", "Fournisseur IA"], ["ttft", "Premier mot"], ["tps", "Vitesse", 2], ["ctx", "Contexte"], ["msgs", "Messages"], ["convs", "Conversations"]]],
+    ["Jarvis", "l", [["prov", "Fournisseur IA"], ["ttft", "Premier mot"], ["tps", "Vitesse", 2], ["ctx", "Contexte"], ["msgs", "Messages"], ["convs", "Conversations"], ["mem", "Souvenirs"]]],
     ["Réseau", "l", [["net", "État"], ["ctype", "Connexion"], ["down", "Débit estimé"], ["rtt", "Latence navigateur"], ["ping", "Latence Supabase", 2], ["save", "Éco. de données"]]],
     ["Appareil", "r", [["cores", "Cœurs CPU"], ["devmem", "RAM (indicative)"], ["heap", "Mémoire du site", 1], ["store", "Stockage de l'app", 1], ["batt", "Batterie", 1], ["screen", "Écran"], ["plat", "Système"], ["lang", "Langue"]]],
     ["Ton PC", "r", [["a_state", "Source"], ["a_cpu", "Processeur", 3], ["a_ram", "RAM", 3], ["a_swap", "Swap", 1], ["a_disk", "Disque", 1], ["a_up", "Envoi"], ["a_down", "Réception", 2], ["a_uptime", "Allumé depuis"], ["a_top", "Gros processus"]]],

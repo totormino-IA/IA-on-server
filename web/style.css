@@ -80,3 +80,14 @@ input,textarea{background:rgba(8,19,29,.85);border:1px solid var(--line);border-
   #stage{flex-basis:clamp(170px,30vh,300px)}
 }
 @media (prefers-reduced-motion:reduce){#side,#data,.bar i{transition:none}}
+/* mémoire */
+#mem{position:fixed;inset:0;z-index:9;background:rgba(2,6,10,.8);display:grid;place-items:center;padding:1rem}
+#mem .card{background:#07111a;border:1px solid var(--line);width:min(560px,100%);max-height:90vh;overflow:auto;padding:1rem 1.2rem}
+#mem h2{margin:0 0 .5rem;color:var(--cy);font-weight:300;font-size:1.4rem}
+#mem label{display:flex;align-items:center;gap:.6rem;font-size:.9rem;padding:.3rem 0}
+#mem input[type=checkbox]{width:auto}
+#mem-list{list-style:none;margin:.5rem 0;padding:0}
+#mem-list li{display:flex;gap:.6rem;align-items:flex-start;justify-content:space-between;padding:.35rem 0;border-bottom:1px solid var(--line);font-size:.9rem}
+#mem-list .x{background:none;color:var(--dim);padding:.1rem .5rem}
+#mem .acts{display:flex;gap:.6rem;justify-content:flex-end;margin-top:.8rem}
+.yn{margin:.4rem .4rem 0 0;padding:.25rem .8rem}

@@ -41,6 +41,7 @@
       <button id="btn-menu" class="ghost" aria-label="Conversations">☰</button>
       <span id="status">Prêt</span>
       <input type="checkbox" id="tts" checked hidden><input type="checkbox" id="wake" checked hidden>
+      <button id="btn-mem" class="ghost">Mémoire</button>
       <button id="btn-cfg" class="ghost">Personnaliser</button>
       <button id="btn-data" class="ghost">Données</button>
     </header>
@@ -56,6 +57,11 @@
     </form>
   </section>
   <aside id="data" aria-label="Données"><div id="dl" class="col"></div><div id="dr" class="col"></div></aside>
+  <div id="mem" hidden><div class="card"><h2>Mémoire</h2>
+    <p class="hint">Chiffrée dans ton navigateur. Jarvis ne retient que ce que tu acceptes. Dis « que sais-tu de moi ? », « oublie … » ou « retiens que … ».</p>
+    <label><input type="checkbox" id="mem-on" checked> Utiliser la mémoire</label>
+    <ul id="mem-list"></ul>
+    <div class="acts"><button id="mem-clear" class="ghost">Tout effacer</button><button id="mem-close">Fermer</button></div></div></div>
   <div id="cfg" hidden><div class="card"><h2>Personnaliser</h2><div id="cfg-colors"></div><div id="cfg-items"></div><div class="acts"><button id="cfg-reset" class="ghost">Tout réinitialiser</button><button id="cfg-close">Fermer</button></div></div></div>
 </main>
 
