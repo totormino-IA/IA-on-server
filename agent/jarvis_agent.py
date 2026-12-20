@@ -4,7 +4,7 @@ Lancement :  pip install fastapi uvicorn psutil
              set JARVIS_ORIGIN=https://ton-site.pages.dev   (PowerShell : $env:JARVIS_ORIGIN="...")
              python jarvis_agent.py
 """
-import os, secrets, time
+import os, secrets, time, threading
 from collections import defaultdict
 
 import psutil, uvicorn
@@ -17,7 +17,8 @@ TOKEN = os.environ.get("JARVIS_TOKEN") or secrets.token_urlsafe(16)
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 app.add_middleware(CORSMiddleware, allow_origins=[ORIGIN], allow_methods=["GET"], allow_headers=["X-Token"])
 psutil.cpu_percent(interval=None)
-last = {"t": time.time(), "n": psutil.net_io_counters()}
+app.state.last = {"t": time.time(), "n": psutil.net_io_counters()}
+app.state.last_lock = threading.Lock()
 
 # Cache des processus pour limiter la fréquence de collecte
 _process_cache = {"t": 0, "top": []}
@@ -28,9 +29,11 @@ def stats(x_token: str = Header("")):
     if not secrets.compare_digest(x_token, TOKEN):
         raise HTTPException(401)
     now, n = time.time(), psutil.net_io_counters()
-    dt = max(now - last["t"], 0.001)
-    up, down = (n.bytes_sent - last["n"].bytes_sent) / dt, (n.bytes_recv - last["n"].bytes_recv) / dt
-    last.update(t=now, n=n)
+    with app.state.last_lock:
+        dt = max(now - app.state.last["t"], 0.001)
+        up = (n.bytes_sent - app.state.last["n"].bytes_sent) / dt
+        down = (n.bytes_recv - app.state.last["n"].bytes_recv) / dt
+        app.state.last.update(t=now, n=n)
     vm, sw, d = psutil.virtual_memory(), psutil.swap_memory(), psutil.disk_usage(os.path.abspath(os.sep))
     # Utiliser le cache des processus, rafraîchir au maximum toutes les 5 secondes
     now_proc = time.time()
