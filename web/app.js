@@ -341,18 +341,50 @@ $("wake").onchange = () => ($("wake").checked ? startRec("wake") : stopRec());
 // Reprend l'écoute du mot « Jarvis » quand plus rien ne se passe
 function resumeWake() { if ($("wake").checked && !rec && !busy && !speechSynthesis.speaking && !speechSynthesis.pending) startRec("wake"); }
 // after() est appelé quand la lecture est finie (ou tout de suite si la voix est coupée)
+function populateVoices() {
+  const sel = $("cfg-voice"); if (!sel || !window.speechSynthesis) return;
+  const voices = speechSynthesis.getVoices().sort((a, b) => (b.lang.startsWith("fr") - a.lang.startsWith("fr")) || a.name.localeCompare(b.name));
+  const saved = localStorage.getItem("jarvis_voice") || "";
+  sel.replaceChildren();
+  for (const v of voices) {
+    const o = document.createElement("option");
+    o.value = v.voiceURI;
+    o.textContent = `${v.name} (${v.lang})`;
+    if (v.voiceURI === saved || (!saved && v.lang.startsWith("fr") && !sel.querySelector("[selected]"))) o.selected = true;
+    sel.append(o);
+  }
+}
+if (window.speechSynthesis) {
+  speechSynthesis.onvoiceschanged = populateVoices;
+  populateVoices();
+}
+if ($("cfg-voice")) {
+  $("cfg-rate").value = localStorage.getItem("jarvis_rate") || "1";
+  $("cfg-pitch").value = localStorage.getItem("jarvis_pitch") || "1";
+  $("cfg-voice").onchange = (e) => localStorage.setItem("jarvis_voice", e.target.value);
+  $("cfg-rate").oninput = (e) => localStorage.setItem("jarvis_rate", e.target.value);
+  $("cfg-pitch").oninput = (e) => localStorage.setItem("jarvis_pitch", e.target.value);
+  $("cfg-voice-test").onclick = () => speak("Bonjour, voici ma nouvelle voix.");
+}
+
 function speak(text, after) {
   const done = () => { HUD.setState("idle"); if (after) after(); else resumeWake(); };
   if (!$("tts").checked || !window.speechSynthesis) { done(); return; }
-  const clean = text.replace(/```[\s\S]*?```/g, " bloc de code. ").replace(/[*_#`>]/g, "").slice(0, 1500);
+  const clean = text.replace(/```[\s\(\S\)]*?```/g, " bloc de code. ").replace(/[*_#`>]/g, "").slice(0, 1500);
   const u = new SpeechSynthesisUtterance(clean); u.lang = "fr-FR";
-  const v = speechSynthesis.getVoices().find((x) => x.lang.startsWith("fr")); if (v) u.voice = v;
-  if (rec) stopRec();                                                  // évite que Jarvis s'écoute lui-même
+  const voices = speechSynthesis.getVoices();
+  const saved = localStorage.getItem("jarvis_voice");
+  const v = voices.find((x) => x.voiceURI === saved) || voices.find((x) => x.lang.startsWith("fr"));
+  if (v) u.voice = v;
+  u.rate = parseFloat(localStorage.getItem("jarvis_rate") || "1");
+  u.pitch = parseFloat(localStorage.getItem("jarvis_pitch") || "1");
+  if (rec) stopRec();
   u.onboundary = () => HUD.kick(1);
   u.onerror = (e) => { if (e.error !== "interrupted" && e.error !== "canceled") done(); };
   u.onend = done;
   speechSynthesis.cancel(); speechSynthesis.speak(u);
 }
+
 
 /* ---------- Fichiers (lus localement dans le navigateur) ---------- */
 async function readPdf(f) {
