@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com; worker-src 'self' blob:; connect-src 'self' https://*.supabase.co https://cdnjs.cloudflare.com http://127.0.0.1:8765; img-src 'self' data:; style-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com; worker-src 'self' blob:; connect-src 'self' https://*.supabase.co https://cdnjs.cloudflare.com http://127.0.0.1:8765 ipc: http://ipc.localhost; img-src 'self' data:; style-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex, nofollow">
 <meta name="theme-color" content="#0c1520">
@@ -40,8 +40,8 @@
     <header>
       <button id="btn-menu" class="ghost" aria-label="Conversations">☰</button>
       <span id="status">Prêt</span>
-      <label class="tog"><input type="checkbox" id="tts" checked> Voix</label>
-      <label class="tog"><input type="checkbox" id="wake"> Mot « Jarvis »</label>
+      <input type="checkbox" id="tts" checked hidden><input type="checkbox" id="wake" checked hidden>
+      <button id="btn-cfg" class="ghost">Personnaliser</button>
       <button id="btn-data" class="ghost">Données</button>
     </header>
     <div id="stage"><canvas id="orb" aria-label="Jarvis : cliquer pour parler"></canvas><div id="orb-label">En veille</div></div>
@@ -55,7 +55,8 @@
       <button type="submit" id="btn-send">Envoyer</button>
     </form>
   </section>
-  <aside id="data" aria-label="Données"></aside>
+  <aside id="data" aria-label="Données"><div id="dl" class="col"></div><div id="dr" class="col"></div></aside>
+  <div id="cfg" hidden><div class="card"><h2>Personnaliser</h2><div id="cfg-colors"></div><div id="cfg-items"></div><div class="acts"><button id="cfg-reset" class="ghost">Tout réinitialiser</button><button id="cfg-close">Fermer</button></div></div></div>
 </main>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>

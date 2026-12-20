@@ -51,7 +51,7 @@ $("btn-unlock").onclick = async () => {
   if (data && data.length) {
     try { await decrypt(data[0].title_enc); } catch { KEY = null; $("unlock-err").textContent = "Phrase secrète incorrecte."; return; }
   }
-  show("app"); newConv(); loadConvs();
+  show("app"); newConv(); loadConvs(); startRec("wake");
 };
 $("btn-logout").onclick = async () => { KEY = null; await sb.auth.signOut(); location.reload(); };
 $("btn-menu").onclick = () => $("side").classList.toggle("open");
