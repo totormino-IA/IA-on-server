@@ -42,5 +42,5 @@ def stats(x_token: str = Header("")):
 
 
 if __name__ == "__main__":
-    print(f"\nJeton de l'agent (à coller dans Jarvis) : {TOKEN}\nOrigine autorisée : {ORIGIN}\n")
+    print(f"\nOrigine autorisée : {ORIGIN}\n")
     uvicorn.run(app, host="127.0.0.1", port=8765, log_level="warning")
