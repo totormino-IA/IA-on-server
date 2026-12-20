@@ -94,8 +94,50 @@ async function openConv(id) {
   }
   loadConvs();
 }
+const KATEX_TAGS = ["math","semantics","annotation","mrow","mi","mo","mn","ms","mtext","mspace","msqrt","mroot","mfrac","msup","msub","msubsup","mover","munder","munderover","mtable","mtr","mtd","mstyle","mpadded","menclose"];
+const KATEX_ATTRS = ["class","style","aria-hidden","xmlns","display","encoding","mathvariant","fence","separator","stretchy","symmetric","maxsize","minsize","rspace","lspace","columnalign","rowalign"];
+const escHtml = (s) => s.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+
+function renderMarkdown(md) {
+  if (!window.marked || !window.DOMPurify) return escHtml(md);
+  const slots = [];
+  const stash = (html) => `@@SLOT_${slots.push(html) - 1}@@`;
+
+  // 1) Protège les blocs de code ```...```
+  let work = md.replace(/```([\w-]*)\n?([\s\S]*?)```/g, (_, lang, code) =>
+    stash(`<pre><code${lang ? ` class="language-${escHtml(lang)}"` : ""}>${escHtml(code.replace(/\n$/, ""))}</code></pre>`)
+  );
+  // 2) Protège les formules en bloc $$...$$ ou \[...\]
+  work = work.replace(/\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]/g, (_, a, b) => {
+    const expr = (a ?? b).trim();
+    if (!window.katex) return stash(escHtml(expr));
+    return stash(katex.renderToString(expr, { displayMode: true, throwOnError: false }));
+  });
+  // 3) Protège les formules en ligne \(...\) ou $...$
+  work = work.replace(/\\\((.+?)\\\)|(?<!\$)\$(?!\s|\d)([^$\n]+?)(?<!\s)\$/g, (_, a, b) => {
+    const expr = (a ?? b).trim();
+    if (!window.katex) return stash(escHtml(expr));
+    return stash(katex.renderToString(expr, { displayMode: false, throwOnError: false }));
+  });
+
+  // 4) Convertit le reste en Markdown, puis réinjecte les maths/codes
+  let html = marked.parse(work, { breaks: true, gfm: true });
+  html = html.replace(/@@SLOT_(\d+)@@/g, (_, i) => slots[Number(i)] ?? "");
+
+  // 5) Nettoie le HTML pour éviter toute faille XSS
+  return DOMPurify.sanitize(html, {
+    ADD_TAGS: KATEX_TAGS,
+    ADD_ATTR: KATEX_ATTRS,
+    FORBID_TAGS: ["script", "iframe", "object", "embed", "form"],
+  });
+}
+
+function setMsgContent(el, role, text) {
+  if (role === "assistant") el.innerHTML = renderMarkdown(text);
+  else el.textContent = text;
+}
 function addMsg(role, text, cls = "") {
-  const d = document.createElement("div"); d.className = ("m " + role + " " + cls).trim(); d.textContent = text;
+  const d = document.createElement("div"); d.className = ("m " + role + " " + cls).trim(); setMsgContent(d, role, text);
   $("log").append(d); $("log").scrollTop = $("log").scrollHeight; return d;
 }
 
@@ -172,7 +214,11 @@ const isNo = (t) => { const a = norm(t); return a.split(" ").length <= 6 && /^(n
 // Pose une question oui/non : à l'oral (réponse écoutée) ou avec les boutons. Sans réponse claire = non.
 function confirmVoice(question) {
   return new Promise((res) => {
-    const box = addMsg("assistant", question, "keep"); let done = false, timer;
+    const box = addMsg("assistant", "", "keep");
+    const q = document.createElement("span");
+    q.textContent = question;
+    box.append(q);
+    let done = false, timer;
     const fin = (v) => { if (done) return; done = true; clearTimeout(timer); if (pending === handler) pending = null; box.querySelectorAll("button").forEach((b) => b.remove()); res(v); };
     const mk = (label, v) => { const b = document.createElement("button"); b.type = "button"; b.className = "ghost yn"; b.textContent = label; b.onclick = () => fin(v); return b; };
     const handler = (t) => { if (isYes(t)) { fin(true); return true; } if (isNo(t)) { fin(false); return true; } fin(false); return false; };
@@ -279,12 +325,12 @@ async function send(text) {
       buf += dec.decode(value, { stream: true }); const lines = buf.split("\n"); buf = lines.pop();
       for (const l of lines) {
         if (!l.startsWith("data:")) continue; const d = l.slice(5).trim(); if (d === "[DONE]") continue;
-        try { const t = JSON.parse(d).choices?.[0]?.delta?.content; if (t) { if (!tf) { tf = performance.now(); HUD.setState("speaking"); } HUD.kick(0.7); out += t; el.textContent = visible(out); $("log").scrollTop = $("log").scrollHeight; } } catch {}
+        try { const t = JSON.parse(d).choices?.[0]?.delta?.content; if (t) { if (!tf) { tf = performance.now(); HUD.setState("speaking"); } HUD.kick(0.7); out += t; setMsgContent(el, "assistant", visible(out)); $("log").scrollTop = $("log").scrollHeight; } } catch {}
       }
     }
     const { text: shown, raw: prop } = takeMemTag(out);   // la balise de proposition ne s'affiche ni ne se lit ni ne s'enregistre
-    if (!shown) { el.textContent = "(réponse vide)"; } else {
-      el.textContent = shown; out = shown;
+    if (!shown) { setMsgContent(el, "assistant", "(réponse vide)"); } else {
+      setMsgContent(el, "assistant", shown); out = shown;
       history.push({ role: "assistant", content: out });
       await sb.from("messages").insert({ conversation_id: convId, role: "assistant", content_enc: await encrypt(out) });
       HUD.reply({ provider: prov, ttft: tf - t0, ms: performance.now() - tf, chars: out.length, ctx: JSON.stringify([...ctx, ...history]).length, msgs: history.length });
@@ -371,7 +417,12 @@ if ($("cfg-voice")) {
 function speak(text, after) {
   const done = () => { HUD.setState("idle"); if (after) after(); else resumeWake(); };
   if (!$("tts").checked || !window.speechSynthesis) { done(); return; }
-  const clean = text.replace(/```[\s\(\S\)]*?```/g, " bloc de code. ").replace(/[*_#`>]/g, "").slice(0, 1500);
+  const clean = text
+  .replace(/```[\s\S]*?```/g, " bloc de code. ")
+  .replace(/\$\$[\s\S]*?\$\$|\\\[[\s\S]*?\\\]/g, " formule mathématique. ")
+  .replace(/\\\([\s\S]*?\\\)|\$[^$\n]+\$/g, " expression. ")
+  .replace(/[*_#`>]/g, "")
+  .slice(0, 1500);
   const u = new SpeechSynthesisUtterance(clean); u.lang = "fr-FR";
   const voices = speechSynthesis.getVoices();
   const saved = localStorage.getItem("jarvis_voice");
