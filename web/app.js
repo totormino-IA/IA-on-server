@@ -274,23 +274,35 @@ $("input").onkeydown = (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preven
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 let rec = null, mode = null;
 function stopRec() { mode = null; try { rec && rec.abort(); } catch {} rec = null; $("btn-mic").classList.remove("rec"); HUD.mic(false); if (!busy && !speechSynthesis.speaking) HUD.setState("idle"); }
+// Mot de réveil tolérant : la reconnaissance vocale transcrit souvent « Jarvis » de travers
+const WAKE_ALIASES = new Set([CONFIG.WAKE_WORD, "jarvis", "jarvi", "jarvice", "jarvisse", "jarvist", "jarves", "djarvis", "charvis", "garvis", "gervais"]);
+// Renvoie { found, cmd } : cmd = ce qui suit le mot de réveil dans la même phrase
+function wakeSplit(t) {
+  const w = t.trim().split(/\s+/); const i = w.findIndex((x) => WAKE_ALIASES.has(norm(x)));
+  return i < 0 ? { found: false, cmd: "" } : { found: true, cmd: w.slice(i + 1).join(" ").replace(/^[\s,.:!?-]+/, "") };
+}
+function beep() { try { const a = (beep.a ??= new AudioContext()), o = a.createOscillator(), g = a.createGain(); o.frequency.value = 880; g.gain.value = 0.06; o.connect(g); g.connect(a.destination); o.start(); o.stop(a.currentTime + 0.12); } catch {} }
+// « Jarvis » seul : bip, puis écoute de la phrase suivante (sans avoir à redire le mot)
+function wakeListen() { stopRec(); beep(); setTimeout(() => { if (!rec) startRec("once"); }, 200); }
 function startRec(m) {
   if (!SR) { setStatus("Reconnaissance vocale non supportée ici (essaie Chrome ou Edge)"); $("wake").checked = false; return; }
   stopRec(); mode = m;
-  const r = new SR(); rec = r; r.lang = "fr-FR"; r.continuous = m === "wake"; r.interimResults = false;
+  const r = new SR(); rec = r; r.lang = "fr-FR"; r.continuous = m === "wake"; r.interimResults = m === "wake"; let wt = 0;
   r.onresult = (e) => {
+    clearTimeout(wt);
     for (let i = e.resultIndex; i < e.results.length; i++) {
-      if (!e.results[i].isFinal) continue;
-      const t = e.results[i][0].transcript.trim();
+      const res = e.results[i], t = res[0].transcript.trim();
       if (mode === "wake") {
-        const w = CONFIG.WAKE_WORD, k = t.toLowerCase().indexOf(w); if (k < 0) continue;
-        const cmd = t.slice(k + w.length).replace(/^[\s,.:!?-]+/, ""); if (cmd) send(cmd); else setStatus("Je t'écoute…", true);
-      } else { send(t); }
+        const k = wakeSplit(t); if (!k.found) continue;
+        if (res.isFinal) { if (k.cmd) send(k.cmd); else wakeListen(); }
+        else if (!k.cmd) wt = setTimeout(() => { if (r === rec && mode === "wake") wakeListen(); }, 700);   // « Jarvis » dit seul : pas besoin d'attendre la fin de phrase
+      } else if (res.isFinal) { send(t); }
     }
   };
   r.onend = () => {
-    if (r !== rec) return;
-    if (mode === "wake" && $("wake").checked) { try { r.start(); } catch {} } else { const was = mode; stopRec(); if (!busy) setStatus("Prêt"); if (was === "once") setTimeout(resumeWake, 400); }
+    clearTimeout(wt); if (r !== rec) return;
+    if (mode === "wake" && $("wake").checked) setTimeout(() => { if (r === rec) { try { r.start(); } catch {} } }, 250);
+    else { const was = mode; stopRec(); if (!busy) setStatus("Prêt"); if (was === "once") setTimeout(resumeWake, 400); }
   };
   r.onerror = (e) => { if (["not-allowed", "service-not-allowed"].includes(e.error)) { $("wake").checked = false; stopRec(); setStatus("Accès au micro refusé"); } };
   r.start(); $("btn-mic").classList.toggle("rec", m === "once");
