@@ -3,11 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com; worker-src 'self' blob:; connect-src 'self' https://*.supabase.co https://cdnjs.cloudflare.com; img-src 'self' data:; style-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com; worker-src 'self' blob:; connect-src 'self' https://*.supabase.co https://cdnjs.cloudflare.com http://127.0.0.1:8765; img-src 'self' data:; style-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex, nofollow">
 <meta name="theme-color" content="#0c1520">
 <title>Jarvis</title>
-<link rel="manifest" href="manifest.webmanifest">
+<link rel="manifest" href="manifest.webmanifest" crossorigin="use-credentials">
 <link rel="icon" href="icon.svg">
 <link rel="stylesheet" href="style.css">
 </head>
@@ -37,11 +38,13 @@
   </aside>
   <section id="chat">
     <header>
-      <button id="btn-menu" class="ghost" aria-label="Menu">☰</button>
+      <button id="btn-menu" class="ghost" aria-label="Conversations">☰</button>
       <span id="status">Prêt</span>
       <label class="tog"><input type="checkbox" id="tts" checked> Voix</label>
       <label class="tog"><input type="checkbox" id="wake"> Mot « Jarvis »</label>
+      <button id="btn-data" class="ghost">Données</button>
     </header>
+    <div id="stage"><canvas id="orb" aria-label="Jarvis : cliquer pour parler"></canvas><div id="orb-label">En veille</div></div>
     <div id="log" aria-live="polite"></div>
     <div id="files"></div>
     <form id="composer">
@@ -52,11 +55,13 @@
       <button type="submit" id="btn-send">Envoyer</button>
     </form>
   </section>
+  <aside id="data" aria-label="Données"></aside>
 </main>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="config.js"></script>
+<script src="hud.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

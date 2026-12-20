@@ -1,0 +1,46 @@
+"""Agent local : expose les vraies stats de ton PC à Jarvis (RAM, CPU, disque, réseau).
+Écoute uniquement sur 127.0.0.1, protégé par un jeton, CORS limité à ton site.
+Lancement :  pip install fastapi uvicorn psutil
+             set JARVIS_ORIGIN=https://ton-site.pages.dev   (PowerShell : $env:JARVIS_ORIGIN="...")
+             python jarvis_agent.py
+"""
+import os, secrets, time
+from collections import defaultdict
+
+import psutil, uvicorn
+from fastapi import FastAPI, Header, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
+
+ORIGIN = os.environ.get("JARVIS_ORIGIN", "https://ton-site.pages.dev").rstrip("/")
+TOKEN = os.environ.get("JARVIS_TOKEN") or secrets.token_urlsafe(16)
+
+app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+app.add_middleware(CORSMiddleware, allow_origins=[ORIGIN], allow_methods=["GET"], allow_headers=["X-Token"])
+psutil.cpu_percent(interval=None)
+last = {"t": time.time(), "n": psutil.net_io_counters()}
+
+
+@app.get("/stats")
+def stats(x_token: str = Header("")):
+    if not secrets.compare_digest(x_token, TOKEN):
+        raise HTTPException(401)
+    now, n = time.time(), psutil.net_io_counters()
+    dt = max(now - last["t"], 0.001)
+    up, down = (n.bytes_sent - last["n"].bytes_sent) / dt, (n.bytes_recv - last["n"].bytes_recv) / dt
+    last.update(t=now, n=n)
+    vm, sw, d = psutil.virtual_memory(), psutil.swap_memory(), psutil.disk_usage(os.path.abspath(os.sep))
+    per = defaultdict(int)
+    for p in psutil.process_iter(["name", "memory_info"]):
+        if p.info["memory_info"]:
+            per[p.info["name"]] += p.info["memory_info"].rss
+    top = sorted(per.items(), key=lambda x: -x[1])[:3]
+    return {"cpu": psutil.cpu_percent(interval=None), "cores": psutil.cpu_count(),
+            "ram_used": vm.used, "ram_total": vm.total, "ram_pct": vm.percent,
+            "swap_used": sw.used, "swap_total": sw.total, "swap_pct": sw.percent,
+            "disk_used": d.used, "disk_total": d.total, "disk_pct": d.percent,
+            "up": up, "down": down, "uptime": now - psutil.boot_time(), "top": top}
+
+
+if __name__ == "__main__":
+    print(f"\nJeton de l'agent (à coller dans Jarvis) : {TOKEN}\nOrigine autorisée : {ORIGIN}\n")
+    uvicorn.run(app, host="127.0.0.1", port=8765, log_level="warning")
