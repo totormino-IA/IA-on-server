@@ -109,3 +109,28 @@ npx supabase functions deploy improve
 - La relecture en veille ne tourne que **onglet Jarvis ouvert**, après 10 minutes sans activité ; plafond de 120 relectures par jour pour ménager les quotas gratuits. Pas de LLM vraiment « illimité » et gratuit : OpenRouter limite fortement les modèles `:free` (de l'ordre de dizaines de requêtes par jour sans crédit), Groq et Google ont aussi leurs quotas.
 - **Confidentialité** : des extraits du code partent chez les fournisseurs LLM (Groq, OpenRouter et son hébergeur du modèle, Google). Les modèles gratuits peuvent journaliser ou réutiliser les données : relis leurs conditions. Le dépôt ne contient pas de secrets (`config.js` n'est jamais envoyé), mais c'est ton code.
 - Fonction `improve` : durée maximale d'exécution de Supabase (150 s en gratuit) ; une demande très volumineuse peut échouer, découpe-la.
+
+## Application Android (APK)
+Même code que l'app PC (Tauri 2), sans la barre ni l'icône de notification. L'app mobile se compile **chez GitHub** : rien à installer sur ton PC.
+
+### Compiler
+1. Pousse le dépôt sur GitHub (le fichier `.github/workflows/build-android.yml` doit être sur la branche par défaut).
+2. GitHub → onglet **Actions** → **Build Android APK** → **Run workflow**. (Ou double-clique `Compiler-Jarvis-Android.bat` : il lance la compilation, attend, puis télécharge `apk\jarvis.apk`. Il demande l'outil GitHub CLI.)
+3. À la fin (10 à 25 min la première fois), télécharge l'artefact **jarvis-android** : c'est `jarvis.apk`.
+4. Envoie-le sur le téléphone et ouvre-le (Android demandera d'autoriser l'installation depuis cette source). Au premier lancement, accepte l'accès au micro.
+
+### Clé de signature (pour pouvoir mettre à jour sans désinstaller)
+Sans clé personnelle, chaque compilation est signée avec une clé jetable : Android refuse alors de remplacer l'ancienne version (désinstalle-la d'abord). Pour éviter ça, crée une clé **une seule fois** :
+```bash
+keytool -genkeypair -keystore jarvis.jks -alias jarvis -keyalg RSA -keysize 2048 -validity 10000 -storepass MOT_DE_PASSE -keypass MOT_DE_PASSE
+base64 -w0 jarvis.jks    # (PowerShell : [Convert]::ToBase64String([IO.File]::ReadAllBytes("jarvis.jks")))
+```
+Puis GitHub → Settings → Secrets and variables → Actions : `ANDROID_KEYSTORE_BASE64` (le texte base64) et `ANDROID_KEYSTORE_PASSWORD` (le mot de passe). Garde `jarvis.jks` en lieu sûr (jamais dans le dépôt).
+
+### Prérequis serveur
+- `ALLOWED_ORIGIN` doit contenir `http://tauri.localhost` (déjà dans la liste conseillée plus haut pour l'app PC) ; redéploie `chat` et `stt` si tu l'ajoutes.
+- La fonction `stt` doit être déployée (`npx supabase functions deploy stt`) : le WebView Android n'a pas la reconnaissance vocale de Chrome, donc **la dictée de l'app passe par Whisper (Groq)**, comme la barre PC (`web/speech-shim.js`). Chaque phrase dictée compte dans le quota gratuit Groq. Le même adaptateur rend la dictée possible sous Firefox.
+- Sur téléphone, le réveil « Jarvis » est coupé par défaut (il enverrait chaque phrase captée à Groq) : appuie sur le micro pour parler, ou active-le dans le menu ⋯.
+
+### iPhone
+Une app iOS exige un Mac et un compte Apple Developer. Sur iPhone, utilise la version web : Safari → Partager → **Sur l'écran d'accueil**.

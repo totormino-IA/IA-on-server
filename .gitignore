@@ -1,7 +1,18 @@
 node_modules
 .env
 .supabase
-src-tauri/target
-src-tauri/gen
 supabase/.temp
 agent/Lancer-Agent.bat
+
+# Tauri : fichiers generes par Rust
+src-tauri/gen
+
+# On ignore tout le dossier de compilation SAUF l'installeur Windows (.exe d'installation)
+src-tauri/target/*
+!src-tauri/target/release/
+src-tauri/target/release/*
+!src-tauri/target/release/bundle/
+src-tauri/target/release/bundle/*
+!src-tauri/target/release/bundle/nsis/
+src-tauri/target/release/bundle/nsis/*
+!src-tauri/target/release/bundle/nsis/*-setup.exe

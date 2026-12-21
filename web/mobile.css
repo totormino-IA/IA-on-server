@@ -1,0 +1,83 @@
+/* Jarvis — interface mobile. Chargée après style.css ; ne change rien sur grand écran. */
+#btn-more{display:none}
+#scrim{position:fixed;inset:0;z-index:4;background:rgba(2,6,10,.55);opacity:0;pointer-events:none;transition:opacity .2s}
+#scrim.on{opacity:1;pointer-events:auto}
+#sheet{position:fixed;inset:0;z-index:8;background:rgba(2,6,10,.6);display:flex;align-items:flex-end}
+#sheet .panel{width:100%;background:#07111a;border-top:1px solid var(--line);border-radius:16px 16px 0 0;padding:.5rem .9rem calc(.8rem + env(safe-area-inset-bottom));max-height:88dvh;overflow:auto;overscroll-behavior:contain}
+#sheet .grip{width:40px;height:4px;border-radius:2px;background:var(--line);margin:.2rem auto .5rem}
+#sheet .item{display:flex;align-items:center;gap:.85rem;width:100%;text-align:left;background:transparent;color:var(--txt);font-weight:500;border:0;border-bottom:1px solid rgba(18,53,74,.6);border-radius:0;min-height:54px;padding:.4rem .2rem}
+#sheet .item:last-child{border-bottom:0}
+#sheet .ic{width:1.7rem;text-align:center;font-size:1.25rem;flex:none}
+#sheet .tx{flex:1;min-width:0}
+#sheet .sub{display:block;color:var(--dim);font-size:.8rem;font-weight:400}
+#sheet .sw{flex:none;width:44px;height:26px;border-radius:13px;background:#12354a;position:relative;transition:background .15s}
+#sheet .sw::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:var(--txt);transition:transform .15s}
+#sheet .item[aria-pressed=true] .sw{background:var(--cy)}
+#sheet .item[aria-pressed=true] .sw::after{transform:translateX(18px);background:#02141c}
+#sheet .item.danger{color:var(--err)}
+@keyframes mpulse{0%,100%{box-shadow:0 0 0 0 rgba(255,123,123,.55)}50%{box-shadow:0 0 0 12px rgba(255,123,123,0)}}
+
+@media (max-width:700px),(pointer:coarse) and (max-height:520px){
+  :root{--tap:46px}
+  html,body{overflow:hidden;overscroll-behavior:none;-webkit-text-size-adjust:100%}
+  body{height:var(--vvh,100dvh);-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+  html.kb body{padding-bottom:0}
+  body::before{background-size:32px 32px}
+  input,textarea,select{font-size:16px}   /* évite le zoom automatique d'iOS */
+  button{min-height:var(--tap);border-radius:10px;padding:.55rem 1rem}
+
+  /* écrans de connexion / déverrouillage */
+  .gate{margin:0 auto;padding:max(7vh,1rem) 1.2rem 1.5rem;height:100%;overflow:auto;align-content:start;gap:.9rem}
+  .gate h1{font-size:2.2rem}
+  .gate input{padding:.85rem .9rem;border-radius:10px}
+
+  /* structure */
+  #app{height:100%}
+  #chat header{gap:.3rem;padding:.35rem .5rem}
+  #chat header #btn-log,#chat header #btn-mem,#chat header #btn-imp,#chat header #btn-cfg,#chat header #btn-data{display:none!important}
+  #btn-menu,#btn-more{display:grid;place-items:center;width:var(--tap);padding:0;font-size:1.35rem;line-height:1}
+  #status{text-align:center;font-size:.85rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+  /* orbe : plus petit, disparaît quand le clavier est ouvert */
+  #stage{flex:0 0 clamp(120px,22dvh,210px)}
+  html.kb #stage{display:none}
+  #orb-label{font-size:.8rem}
+
+  /* messages */
+  #log{width:100%;padding:.4rem .7rem .6rem;gap:.6rem;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+  .m{max-width:94%;padding:.6rem .8rem}
+  .m.assistant pre code{font-size:13px}
+  #files{padding:0 .7rem}
+  #files span{padding:.4rem .9rem}
+
+  /* barre de saisie : 📎  [ texte ]  🎤 ou ➤ */
+  #composer{width:100%;padding:.4rem .6rem .5rem;gap:.4rem;align-items:flex-end}
+  #composer button{flex:none;width:var(--tap);height:var(--tap);padding:0;font-size:0;border-radius:50%;display:grid;place-items:center}
+  #composer button::before{font-size:1.25rem;line-height:1}
+  #btn-file::before{content:"📎"}
+  #btn-mic::before{content:"🎤"}
+  #btn-send::before{content:"➤";color:#02141c}
+  #composer #btn-mic{width:52px;height:52px;background:var(--cy);border:0}
+  #composer #btn-mic.rec{background:var(--err);animation:mpulse 1.2s infinite}
+  #composer.has-text #btn-mic,#composer:not(.has-text) #btn-send{display:none}
+  #input{flex:1;min-width:0;min-height:var(--tap);max-height:8rem;border-radius:23px;padding:.7rem 1rem;line-height:1.3}
+
+  /* tiroirs */
+  #side{width:min(86vw,330px);padding-top:calc(.8rem + env(safe-area-inset-top));padding-bottom:calc(.8rem + env(safe-area-inset-bottom))}
+  #data{padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)}
+  #convs .t{min-height:var(--tap)}
+  #convs .x{min-width:var(--tap)}
+
+  /* fenêtres (mémoire, personnalisation, amélioration) en plein écran */
+  #cfg,#mem,#imp{padding:0;grid-template-rows:minmax(0,1fr)}
+  #cfg .card,#mem .card,#imp .card{width:100%;max-height:none;height:100%;border:0;overflow:auto;overscroll-behavior:contain;
+    padding:calc(.9rem + env(safe-area-inset-top)) 1rem calc(.9rem + env(safe-area-inset-bottom))}
+  #cfg label,#mem label,#imp label{min-height:var(--tap)}
+  #cfg input[type=range]{flex:1;min-width:0}
+  #cfg .card>.acts:last-child,#mem .card>.acts:last-child,#imp .card>.acts:last-child{position:sticky;bottom:0;background:#07111a;padding:.6rem 0 0;margin-bottom:-.3rem}
+  #mem-list .x{min-width:var(--tap)}
+}
+@media (max-width:700px) and (max-height:520px),(pointer:coarse) and (max-height:520px){
+  #stage{display:none}   /* paysage : on garde la place pour les messages */
+}
+@media (prefers-reduced-motion:reduce){#scrim,#sheet .sw,#sheet .sw::after{transition:none}#composer #btn-mic.rec{animation:none}}

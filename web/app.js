@@ -56,7 +56,7 @@ $("btn-unlock").onclick = async () => {
     if (data && data.length) await decrypt(data[0].title_enc);
     else if (m0 && m0.length) await decrypt(m0[0].content_enc, memAad(m0[0].id));
   } catch { KEY = null; $("unlock-err").textContent = "Phrase secrète incorrecte."; return; }
-  show("app"); await resumeLast(); loadConvs(); await loadMem(); startRec("wake");
+  show("app"); await resumeLast(); loadConvs(); await loadMem(); if ($("wake").checked) startRec("wake");
   if (window.IMP) IMP.onUnlock();
 };
 $("btn-logout").onclick = async () => { KEY = null; MEM = []; await sb.auth.signOut(); location.reload(); };
@@ -363,7 +363,7 @@ async function send(text) {
       // Proposition de souvenir : ignorée si la mémoire est en pause ou si un fichier était joint (risque d'injection)
       const wants = prop && memOn() && !hadFiles;
       if (BAR) { toBar({ t: "reply", text: out.replace(FILE_RE, " [fichier $1] ").replace(/\s+/g, " ").slice(0, 300) }); if (wantShow || /\[\[FILE:/.test(out)) TAURI.invoke("show_main").catch(() => {}); }
-      speak(out, () => { if (/\?\s*$/.test(out) && (SR || BAR)) listenNext(); else if (wants) proposeMem(prop); else resumeWake(); });
+      speak(out, () => { if ((/\?\s*$/.test(out) || window.JARVIS_CONVO) && (SR || BAR)) listenNext(); else if (wants) proposeMem(prop); else resumeWake(); });
     }
   } catch (e) { addMsg("assistant", "Erreur : " + (e.message || e), "keep"); HUD.setState("idle"); }
   busy = false; setStatus("Prêt");

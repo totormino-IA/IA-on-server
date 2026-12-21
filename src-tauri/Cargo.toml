@@ -3,14 +3,22 @@ name = "jarvis"
 version = "0.1.0"
 edition = "2021"
 
+[lib]
+name = "jarvis_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = ["tray-icon"] }
+tauri = { version = "2", features = [] }
 sysinfo = "0.33"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+
+# L'icône de notification (tray) n'existe que sur PC.
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+tauri = { version = "2", features = ["tray-icon"] }
 
 [profile.release]
 opt-level = "s"

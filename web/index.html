@@ -2,15 +2,21 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com; style-src 'self' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; worker-src 'self' blob:; connect-src 'self' https://*.supabase.co https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://huggingface.co https://*.huggingface.co https://*.hf.co http://127.0.0.1:8765 ipc: http://ipc.localhost; img-src 'self' data:; media-src blob:; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex, nofollow">
 <meta name="theme-color" content="#0c1520">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Jarvis">
 <title>Jarvis</title>
 <link rel="manifest" href="manifest.webmanifest" crossorigin="use-credentials">
 <link rel="icon" href="icon.svg">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="mobile.css">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
 </head>
 <body>
@@ -47,6 +53,7 @@
       <button id="btn-imp" class="ghost">Améliorer</button>
       <button id="btn-cfg" class="ghost">Personnaliser</button>
       <button id="btn-data" class="ghost">Données</button>
+      <button id="btn-more" class="ghost" aria-label="Menu" aria-haspopup="dialog">⋯</button>
     </header>
     <div id="stage"><canvas id="orb" aria-label="Jarvis : cliquer pour parler"></canvas><div id="orb-label">En veille</div></div>
     <div id="log" aria-live="polite"></div>
@@ -54,12 +61,14 @@
     <form id="composer">
       <button type="button" id="btn-file" class="ghost" aria-label="Joindre un fichier">Fichier</button>
       <input id="file" type="file" hidden multiple accept=".txt,.md,.csv,.json,.py,.js,.ts,.html,.css,.cs,.log,.pdf">
-      <textarea id="input" rows="1" placeholder="Écris ou parle…"></textarea>
+      <textarea id="input" rows="1" placeholder="Écris ou parle…" enterkeyhint="send" autocomplete="off"></textarea>
       <button type="button" id="btn-mic" class="ghost" aria-label="Dicter">Micro</button>
       <button type="submit" id="btn-send">Envoyer</button>
     </form>
   </section>
   <aside id="data" aria-label="Données"><div id="dl" class="col"></div><div id="dr" class="col"></div></aside>
+  <div id="scrim"></div>
+  <div id="sheet" hidden role="dialog" aria-modal="true" aria-label="Menu"><div class="panel"><div class="grip"></div><div id="sheet-items"></div></div></div>
   <div id="mem" hidden><div class="card"><h2>Mémoire</h2>
     <p class="hint">Chiffrée dans ton navigateur. Jarvis ne retient que ce que tu acceptes. Dis « que sais-tu de moi ? », « oublie … » ou « retiens que … ».</p>
     <label><input type="checkbox" id="mem-on" checked> Utiliser la mémoire</label>
@@ -116,7 +125,9 @@
 <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
 <script src="config.js"></script>
 <script src="hud.js"></script>
+<script src="speech-shim.js"></script>
 <script src="app.js"></script>
 <script src="improve.js"></script>
+<script src="mobile.js"></script>
 </body>
 </html>
