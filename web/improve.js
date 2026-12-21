@@ -210,5 +210,13 @@ window.IMP = (() => {
       else say("D'accord, tu les retrouveras dans le panneau Améliorer.");
     } catch {}
   }
-  return { activity, onUnlock };
+  /* ---------- Accès pour l'IA manageur : lecture de l'état et lancement, jamais de commit ---------- */
+  function snapshot() {
+    const open = FIND.filter((f) => f.status === "new" || f.status === "seen").sort((a, b) => SEV[a.sev] - SEV[b.sev]);
+    return { branch, research: researchOn(), today: dayCount(), total: open.length, findings: open.slice(0, 8),
+      message: $("imp-state").textContent.replace(/^…$/, ""), proposal: prop ? prop.summary : "" };
+  }
+  async function review() { await openPanel(); say_(""); await tick(true); return $("imp-state").textContent || "La relecture n'a pas pu démarrer : vérifie la branche ou réessaie plus tard."; }
+  async function code(goal, files) { await openPanel(); await propose(goal, files); return $("imp-state").textContent; }
+  return { activity, onUnlock, snapshot, open: openPanel, review, code };
 })();
