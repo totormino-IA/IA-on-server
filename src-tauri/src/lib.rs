@@ -97,6 +97,44 @@ fn relay(app: &AppHandle, label: &str, func: &str, msg: &str) {
 #[cfg(mobile)] #[tauri::command] fn to_main(_msg: String) {}
 #[cfg(mobile)] #[tauri::command] fn show_main() {}
 
+// Capture d'écran : PC uniquement. L'accord est demandé ICI, par une fenêtre native : aucun script web ne peut le contourner.
+// Renvoie None si refusé, sinon l'écran sous la souris en JPEG base64 (rien n'est écrit sur le disque).
+#[cfg(any(windows, target_os = "macos"))]
+#[tauri::command]
+async fn capture_screen(app: tauri::AppHandle) -> Result<Option<String>, String> {
+    use base64::Engine;
+    use tauri::Manager;
+    let e = |x: &dyn std::fmt::Display| x.to_string();
+    let pos = app.cursor_position().map_err(|x| e(&x))?;   // lu avant le clic sur la fenêtre d'accord
+    let main = app.get_webview_window("main").ok_or("fenêtre introuvable")?;
+    let bar = app.get_webview_window("bar").ok_or("barre introuvable")?;
+    let main_on = main.is_visible().unwrap_or(false) && !main.is_minimized().unwrap_or(false);
+    let bar_on = bar.is_visible().unwrap_or(false);
+    let answer = rfd::MessageDialog::new()
+        .set_title("Jarvis : capture d'écran")
+        .set_description("Puis-je prendre une capture de ton écran ?\n\nL'image sera envoyée à Google Gemini pour être analysée. Ferme ou masque d'abord tout ce qui est privé.")
+        .set_buttons(rfd::MessageButtons::YesNo)
+        .set_parent(if bar_on { &bar } else { &main })
+        .show();
+    if answer != rfd::MessageDialogResult::Yes { return Ok(None); }
+    // Jarvis se masque le temps de la photo pour ne pas cacher ton travail
+    if main_on { let _ = main.hide(); }
+    if bar_on { let _ = bar.hide(); }
+    std::thread::sleep(std::time::Duration::from_millis(500));
+    let shot = xcap::Monitor::from_point(pos.x as i32, pos.y as i32).and_then(|m| m.capture_image());
+    if main_on { let _ = main.show(); }
+    if bar_on { let _ = bar.show(); }
+    let mut img = xcap::image::DynamicImage::ImageRgba8(shot.map_err(|x| e(&x))?);
+    if img.width() > 1920 || img.height() > 1920 { img = img.resize(1920, 1920, xcap::image::imageops::FilterType::Triangle); }
+    let mut jpg = Vec::new();
+    xcap::image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpg, 80)
+        .encode_image(&img.to_rgb8()).map_err(|x| e(&x))?;
+    Ok(Some(base64::engine::general_purpose::STANDARD.encode(jpg)))
+}
+#[cfg(not(any(windows, target_os = "macos")))]
+#[tauri::command]
+fn capture_screen() -> Result<Option<String>, String> { Err("capture d'écran non disponible sur cet appareil".into()) }
+
 // Fenêtre « barre », icône de notification et menu : PC uniquement.
 #[cfg(desktop)]
 fn setup_desktop(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
@@ -141,7 +179,7 @@ pub fn run() {
     sys.refresh_cpu_usage();
     let builder = tauri::Builder::default()
         .manage(Mutex::new(State { sys, nets: Networks::new_with_refreshed_list(), disks: Disks::new_with_refreshed_list(), last: Instant::now(), prev_tx: 0, prev_rx: 0 }))
-        .invoke_handler(tauri::generate_handler![stats, to_bar, to_main, show_main])
+        .invoke_handler(tauri::generate_handler![stats, to_bar, to_main, show_main, capture_screen])
         .setup(|app| {
             #[cfg(desktop)]
             setup_desktop(app)?;
