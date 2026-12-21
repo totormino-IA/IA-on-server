@@ -12,7 +12,7 @@ let stream = null, ctx = null, sp = null, pre = [], seg = null, quiet = 0, voice
 function ui(s, text) { document.body.dataset.s = muted ? "muted" : s; if (text != null) $("txt").textContent = text; }
 const idle = () => (muted ? ui("muted", "Micro coupé") : ui(Date.now() < listenUntil ? "listening" : "sleep", Date.now() < listenUntil ? "Je t'écoute…" : "Dis « Jarvis »…"));
 function beep() { try { const a = (beep.a ??= new AudioContext()), o = a.createOscillator(), g = a.createGain(); o.frequency.value = 880; g.gain.value = 0.05; o.connect(g); g.connect(a.destination); o.start(); o.stop(a.currentTime + 0.1); } catch {} }
-function openListen() { listenUntil = Date.now() + 9000; beep(); ui("listening", "Je t'écoute…"); setTimeout(() => { if (Date.now() >= listenUntil && !waiting && !speaking) idle(); }, 9200); }
+function openListen() { listenUntil = Date.now() + 9000; toMain({ t: "beep" }); ui("listening", "Je t'écoute…"); setTimeout(() => { if (Date.now() >= listenUntil && !waiting && !speaking) idle(); }, 9200); }
 
 /* ----- Messages de la fenêtre principale ----- */
 window.__fromMain = (o) => {

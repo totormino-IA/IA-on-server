@@ -107,18 +107,21 @@ function renderMarkdown(md) {
   let work = md.replace(/```([\w-]*)\n?([\s\S]*?)```/g, (_, lang, code) =>
     stash(`<pre><code${lang ? ` class="language-${escHtml(lang)}"` : ""}>${escHtml(code.replace(/\n$/, ""))}</code></pre>`)
   );
+  work = work.replace(/`([^`\n]+)`/g, (_, code) => stash(`<code>${escHtml(code)}</code>`));
   // 2) Protège les formules en bloc $$...$$ ou \[...\]
   work = work.replace(/\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]/g, (_, a, b) => {
     const expr = (a ?? b).trim();
     if (!window.katex) return stash(escHtml(expr));
-    return stash(katex.renderToString(expr, { displayMode: true, throwOnError: false }));
+    return stash(katex.renderToString(expr, { displayMode: true, throwOnError: false, output: "mathml" }));
   });
   // 3) Protège les formules en ligne \(...\) ou $...$
-  work = work.replace(/\\\((.+?)\\\)|(?<!\$)\$(?!\s|\d)([^$\n]+?)(?<!\s)\$/g, (_, a, b) => {
+  work = work.replace(/\\\((.+?)\\\)|(?<!\$)\$(?!\s)([^$\n]+?)(?<!\s)\$(?!\d)/g, (_, a, b) => {
     const expr = (a ?? b).trim();
     if (!window.katex) return stash(escHtml(expr));
-    return stash(katex.renderToString(expr, { displayMode: false, throwOnError: false }));
+    return stash(katex.renderToString(expr, { displayMode: false, throwOnError: false, output: "mathml" }));
   });
+
+  work = work.replace(/(?<=[\p{L}\p{N})\]])\^(?:\{([^{}\n]+)\}|\(([^()\n]+)\)|(-?(?:\d+|\p{L}\b)))/gu, (_, a, b, c) => `<sup>${escHtml(a ?? b ?? c)}</sup>`);
 
   // 4) Convertit le reste en Markdown, puis réinjecte les maths/codes
   let html = marked.parse(work, { breaks: true, gfm: true });
@@ -388,7 +391,7 @@ function wakeSplit(t) {
   const w = t.trim().split(/\s+/); const i = w.findIndex((x) => WAKE_ALIASES.has(norm(x)));
   return i < 0 ? { found: false, cmd: "" } : { found: true, cmd: w.slice(i + 1).join(" ").replace(/^[\s,.:!?-]+/, "") };
 }
-function beep() { try { const a = (beep.a ??= new AudioContext()), o = a.createOscillator(), g = a.createGain(); o.frequency.value = 880; g.gain.value = 0.06; o.connect(g); g.connect(a.destination); o.start(); o.stop(a.currentTime + 0.12); } catch {} }
+function beep() { try { const a = (beep.a ??= new AudioContext()), o = a.createOscillator(), g = a.createGain(); o.frequency.value = 880; g.gain.value = 0.06; a.resume(); o.connect(g); g.connect(a.destination); o.start(); o.stop(a.currentTime + 0.12); } catch {} }
 // « Jarvis » seul : bip, puis écoute de la phrase suivante (sans avoir à redire le mot)
 function wakeListen() { stopRec(); beep(); setTimeout(() => { if (!rec) startRec("once"); }, 200); }
 /* ---------- Mode barre (app Tauri) : fenêtre fermée ou réduite → petite barre en haut de l'écran qui écoute à ma place ---------- */
@@ -402,6 +405,7 @@ window.__fromBar = (o) => {   // messages envoyés par bar.js, relayés par Rust
   if (o.t === "on") { BAR = true; stopRec(); }
   else if (o.t === "off") { BAR = false; resumeWake(); }
   else if (o.t === "ready") pushToken();
+  else if (o.t === "beep") beep();
   else if (o.t === "cmd" && typeof o.text === "string") {
     if (!KEY) { toBar({ t: "reply", text: "Déverrouille d'abord Jarvis avec ta phrase secrète." }); toBar({ t: "state", s: "idle" }); return; }
     Promise.resolve(send(o.text)).finally(() => toBar({ t: "state", s: "idle" }));
