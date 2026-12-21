@@ -34,7 +34,7 @@ fn stats(st: tauri::State<Mutex<State>>) -> Stats {
     s.nets.refresh(true);
     let (mut tx, mut rx) = (0u64, 0u64);
     for (_, n) in s.nets.iter() { tx += n.transmitted(); rx += n.received(); }
-    s.disks.refresh_list(); let disks = &s.disks;
+    s.disks.refresh(true); let disks = &s.disks;
     let dtot: u64 = disks.iter().map(|d| d.total_space()).sum();
     let dfree: u64 = disks.iter().map(|d| d.available_space()).sum();
     let mut per: HashMap<String, u64> = HashMap::new();
