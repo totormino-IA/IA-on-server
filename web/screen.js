@@ -6,7 +6,7 @@ if (window.__TAURI__ && /Windows|Macintosh/.test(navigator.userAgent)) window.SC
     "dis en une phrase courte que tu as besoin de voir l'écran et termine par la balise [[SCREEN]] seule sur une ligne. " +
     "L'application lui demandera alors son accord. Ne prétends jamais voir l'écran sans avoir reçu une analyse.",
   // Demande explicite (« qu'y a-t-il sur mon écran ? ») : on n'attend pas que le modèle pense à mettre la balise
-  asks: (t) => /(regard|vois|voir|\blis\b|analys|d[ée]cri|qu['’ ]|quoi)[^.!?]{0,60}\bmon [ée]cran|\bmon [ée]cran[^.!?]{0,30}(regard|vois|voit)/i.test(t),
+  asks: (t) => /(regard\w*|\bvois\b|\bvoir\b)[^.!?]{0,40}(\bmon (écran|ecran|pc\b|ordi)|ce que je fais)|(qu['’ ]|quoi|analys|d[ée]cri|\blis\b|vois|voit)[^.!?]{0,60}\bmon [ée]cran|\bmon [ée]cran[^.!?]{0,30}(regard|vois|voit)/i.test(t),
   async look(question) {
     const conv = convId; let answer = "", refused = false;
     busy = true; setStatus("En attente de ton accord…", true);
