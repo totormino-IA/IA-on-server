@@ -22,6 +22,7 @@ app.state.last_lock = threading.Lock()
 
 # Cache des processus pour limiter la fréquence de collecte
 _process_cache = {"t": 0, "top": []}
+process_cache_lock = threading.Lock()
 
 
 @app.get("/stats")
@@ -37,18 +38,19 @@ def stats(x_token: str = Header("")):
     vm, sw, d = psutil.virtual_memory(), psutil.swap_memory(), psutil.disk_usage(os.path.abspath(os.sep))
     # Utiliser le cache des processus, rafraîchir au maximum toutes les 5 secondes
     now_proc = time.time()
-    if now_proc - _process_cache["t"] > 5:
-        per = defaultdict(int)
-        for p in psutil.process_iter(["name", "memory_info"]):
-            try:
-                info = p.info
-            except (psutil.AccessDenied, psutil.NoSuchProcess):
-                continue
-            if info["memory_info"]:
-                per[info["name"]] += info["memory_info"].rss
-        _process_cache["top"] = sorted(per.items(), key=lambda x: -x[1])[:3]
-        _process_cache["t"] = now_proc
-    top = _process_cache["top"]
+    with process_cache_lock:
+        if now_proc - _process_cache["t"] > 5:
+            per = defaultdict(int)
+            for p in psutil.process_iter(["name", "memory_info"]):
+                try:
+                    info = p.info
+                except (psutil.AccessDenied, psutil.NoSuchProcess):
+                    continue
+                if info["memory_info"]:
+                    per[info["name"]] += info["memory_info"].rss
+            _process_cache["top"] = sorted(per.items(), key=lambda x: -x[1])[:3]
+            _process_cache["t"] = now_proc
+        top = _process_cache["top"]
     return {"cpu": psutil.cpu_percent(interval=None), "cores": psutil.cpu_count(),
             "ram_used": vm.used, "ram_total": vm.total, "ram_pct": vm.percent,
             "swap_used": sw.used, "swap_total": sw.total, "swap_pct": sw.percent,
