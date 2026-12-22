@@ -54,12 +54,14 @@ Deno.serve(async (req) => {
   const fd = new FormData();
   fd.append("file", new Blob([audio], { type: "audio/wav" }), "a.wav");
   fd.append("model", MODEL); fd.append("language", "fr"); fd.append("temperature", "0"); fd.append("response_format", "verbose_json");
+  fd.append("prompt", "Jarvis. Ok Jarvis, comment vas-tu ? Jarvis, ouvre le navigateur.");   // aide Whisper à reconnaître le mot « Jarvis »
   try {
     const r = await fetchTimeout("https://api.groq.com/openai/v1/audio/transcriptions", { method: "POST", headers: { Authorization: `Bearer ${KEY}` }, body: fd }, 20000);
     if (!r.ok) { console.log("groq stt", r.status, (await r.text()).slice(0, 300)); return json({ error: "transcription indisponible (" + r.status + ")" }, 502); }
     const j = await r.json() as { text?: string; segments?: { no_speech_prob?: number; avg_logprob?: number }[] };
-    // Whisper invente du texte sur du bruit : on écarte les segments qu'il juge sans parole ou très peu sûrs.
-    const junk = !!j.segments?.length && j.segments.every((s) => (s.no_speech_prob ?? 0) > 0.6 || (s.avg_logprob ?? 0) < -1.2);
+    // Whisper invente du texte sur du bruit : on écarte les segments qu'il juge sans parole. (Un mot court comme « Jarvis » a souvent un score de confiance bas :
+    // on ne se fie donc au score de confiance que s'il est vraiment mauvais ET que Whisper doute aussi qu'il y ait de la parole.)
+    const junk = !!j.segments?.length && j.segments.every((s) => (s.no_speech_prob ?? 0) > 0.7 || ((s.avg_logprob ?? 0) < -1.8 && (s.no_speech_prob ?? 0) > 0.3));
     return json({ text: junk ? "" : (j.text ?? "").trim() });
   } catch (e) { console.log("groq stt erreur", String(e)); return json({ error: "transcription injoignable" }, 502); }
 });

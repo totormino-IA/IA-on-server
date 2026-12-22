@@ -381,19 +381,29 @@ $("composer").onsubmit = (e) => { e.preventDefault(); send($("input").value); };
 $("input").onkeydown = (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send($("input").value); } };
 
 /* ---------- Voix : dictée, mot de réveil, lecture à voix haute ---------- */
-const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 let rec = null, mode = null;
 function stopRec() { mode = null; try { rec && rec.abort(); } catch {} rec = null; $("btn-mic").classList.remove("rec"); HUD.mic(false); if (!busy && !playing && !(window.speechSynthesis && speechSynthesis.speaking)) HUD.setState("idle"); }
-// Mot de réveil tolérant : la reconnaissance vocale transcrit souvent « Jarvis » de travers
-const WAKE_ALIASES = new Set([CONFIG.WAKE_WORD, "jarvis", "jarvi", "jarvice", "jarvisse", "jarvist", "jarves", "djarvis", "charvis", "garvis", "gervais"]);
-// Renvoie { found, cmd } : cmd = ce qui suit le mot de réveil dans la même phrase
-function wakeSplit(t) {
-  const w = t.trim().split(/\s+/); const i = w.findIndex((x) => WAKE_ALIASES.has(norm(x)));
-  return i < 0 ? { found: false, cmd: "" } : { found: true, cmd: w.slice(i + 1).join(" ").replace(/^[\s,.:!?-]+/, "") };
+// Détection tolérante du mot de réveil : la transcription écrit « Jarvis » de mille façons (Garvice, Service, Travis…)
+const phon = (w) => w.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z]/g, "").replace(/^(dj|ch|g|j)/, "j").replace(/ce|ci|ss|c|z/g, "s").replace(/(es|e|s|t|x)+$/, "");
+function lev(a, b) { const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]); for (let j = 1; j <= b.length; j++) d[0][j] = j; for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); return d[a.length][b.length]; }
+const isWakeWord = (s, i) => { const p = phon(s), d = lev(p, "jarvi"); return p.length >= 4 && (d === 0 || (d <= 2 && i < 2 && /^[jscd]/.test(p))); };   // approximatif : seulement au tout début de la phrase
+// Renvoie { found, cmd } : on cherche le mot dans les premiers mots (seul ou coupé en deux : « jar vis »)
+const wakeSplit = findWake;
+function findWake(text) {
+  const w = text.trim().split(/\s+/).filter(Boolean);
+  for (let i = 0; i < Math.min(w.length, 6); i++) {
+    for (const n of [1, 2]) if (i + n <= w.length && isWakeWord(w.slice(i, i + n).join(""), i)) return { found: true, cmd: w.slice(i + n).join(" ").replace(/^[\s,.:;!?-]+/, "") };
+  }
+  return { found: false, cmd: "" };
 }
 function beep() { try { const a = (beep.a ??= new AudioContext()), o = a.createOscillator(), g = a.createGain(); o.frequency.value = 880; g.gain.value = 0.06; a.resume(); o.connect(g); g.connect(a.destination); o.start(); o.stop(a.currentTime + 0.12); } catch {} }
 // « Jarvis » seul : bip, puis écoute de la phrase suivante (sans avoir à redire le mot)
-function wakeListen() { stopRec(); beep(); setTimeout(() => { if (!rec) startRec("once"); }, 200); }
+// « Jarvis » seul : « Comment puis-je vous aider ? » (ou un bip si la voix est coupée), puis écoute sans limite de temps
+function wakeListen() {
+  stopRec(); const go = () => { if (!rec && !busy) startRec("once", true); };
+  if ($("tts").checked) speak("Comment puis-je vous aider ?", go); else { beep(); setTimeout(go, 200); }
+}
 /* ---------- Mode barre (app Tauri) : fenêtre fermée ou réduite → petite barre en haut de l'écran qui écoute à ma place ---------- */
 const TAURI = window.__TAURI__ && window.__TAURI__.core;
 let BAR = false;
@@ -406,6 +416,7 @@ window.__fromBar = (o) => {   // messages envoyés par bar.js, relayés par Rust
   else if (o.t === "off") { BAR = false; resumeWake(); }
   else if (o.t === "ready") pushToken();
   else if (o.t === "beep") beep();
+  else if (o.t === "greet") { if ($("tts").checked) speak("Comment puis-je vous aider ?", () => {}); else beep(); }
   else if (o.t === "cmd" && typeof o.text === "string") {
     if (!KEY) { toBar({ t: "reply", text: "Déverrouille d'abord Jarvis avec ta phrase secrète." }); toBar({ t: "state", s: "idle" }); return; }
     Promise.resolve(send(o.text)).finally(() => toBar({ t: "state", s: "idle" }));
@@ -414,28 +425,49 @@ window.__fromBar = (o) => {   // messages envoyés par bar.js, relayés par Rust
 const BAR_PROMPT = "MODE BARRE : l'utilisateur a quitté la fenêtre principale ; il ne voit qu'une petite barre d'une ou deux lignes en haut de son écran et t'entend. " +
   "Réponds en une ou deux phrases courtes. Si ta réponse demande un vrai affichage (code, fichier, tableau, liste détaillée, long texte), " +
   "dis en quelques mots que tu ouvres l'application et termine ta réponse par la balise [[SHOW]] seule sur une ligne ; l'application s'ouvrira alors toute seule. N'utilise [[SHOW]] que dans ce cas.";
-function startRec(m) {
+function startRec(m, patient) {
   if (BAR) return;
   if (!SR) { setStatus("Reconnaissance vocale non supportée ici (essaie Chrome ou Edge)"); $("wake").checked = false; return; }
   stopRec(); mode = m;
-  const r = new SR(); rec = r; r.lang = "fr-FR"; r.continuous = m === "wake"; r.interimResults = m === "wake"; let wt = 0;
+  const r = new SR(); rec = r; r.lang = "fr-FR"; r.continuous = true; r.interimResults = true;
+  let wt = 0, et = 0, nt = 0, pt = 0, heard = "", sent = false, pend = "", failed = false;
+  // Mode « une phrase » : on ne coupe pas à la première pause du moteur ; on attend 1,8 s sans nouveau mot, puis on envoie tout
+  const flush = () => { clearTimeout(et); clearTimeout(nt); const t = heard.trim(); if (sent || !t) return; sent = true; stopRec(); send(t); };
+  // Mode « Jarvis » : une commande dite en plusieurs morceaux est regroupée (1,3 s sans nouveau mot avant envoi)
+  const sendPend = () => { clearTimeout(pt); const c = pend.trim(); pend = ""; if (c) send(c); };
+  const arm = () => { clearTimeout(pt); pt = setTimeout(sendPend, 1300); };
+  if (m === "once" && !patient) nt = setTimeout(() => { if (r === rec && !heard.trim()) r.onend(); }, 10000);   // personne n'a parlé
   r.onresult = (e) => {
     clearTimeout(wt);
+    if (m === "once") { heard = Array.from(e.results, (x) => x[0].transcript).join(" "); clearTimeout(et); et = setTimeout(flush, 1800); return; }
+    if (pend) arm();
     for (let i = e.resultIndex; i < e.results.length; i++) {
       const res = e.results[i], t = res[0].transcript.trim();
       if (mode === "wake") {
-        const k = wakeSplit(t); if (!k.found) continue;
-        if (res.isFinal) { if (k.cmd) send(k.cmd); else wakeListen(); }
-        else if (!k.cmd) wt = setTimeout(() => { if (r === rec && mode === "wake") wakeListen(); }, 700);   // « Jarvis » dit seul : pas besoin d'attendre la fin de phrase
-      } else if (res.isFinal) { send(t); }
+        const k = wakeSplit(t);
+        if (!k.found) { if (pend && res.isFinal) { pend += " " + t; arm(); } continue; }
+        if (res.isFinal) { if (k.cmd) { pend = k.cmd; arm(); } else wakeListen(); }
+        else if (!k.cmd) wt = setTimeout(() => { if (r === rec && mode === "wake") wakeListen(); }, 1800);   // « Jarvis » dit seul : on attend une vraie pause avant de passer en écoute
+      }
     }
   };
   r.onend = () => {
-    clearTimeout(wt); if (r !== rec) return;
+    clearTimeout(wt); clearTimeout(et); clearTimeout(nt); if (r !== rec) return;
+    if (pend) sendPend();
+    if (m === "once" && heard.trim() && !sent) { flush(); return; }
+    if (m === "once" && patient && !failed) { rec = null; setTimeout(() => { if (!rec && !busy && !playing) startRec("once", true); }, 300); return; }   // le moteur s'est arrêté faute de parole : on continue d'attendre
     if (mode === "wake" && $("wake").checked) setTimeout(() => { if (r === rec) { try { r.start(); } catch {} } }, 250);
     else { const was = mode; stopRec(); if (!busy) setStatus("Prêt"); if (was === "once") setTimeout(resumeWake, 400); }
   };
-  r.onerror = (e) => { if (["not-allowed", "service-not-allowed"].includes(e.error)) { $("wake").checked = false; stopRec(); setStatus("Accès au micro refusé"); } };
+  r.onerror = (e) => {
+    if (r !== rec) return;
+    if (e.error !== "no-speech" && e.error !== "aborted") failed = true;
+    if (["not-allowed", "service-not-allowed", "network"].includes(e.error) && window.JARVIS_STT && SR !== window.JARVIS_STT) {   // le moteur du navigateur ne marche pas (fréquent dans l'app PC) : dictée Jarvis (Whisper)
+      SR = window.JARVIS_STT; const again = mode; stopRec(); setStatus("Reconnaissance du navigateur indisponible : dictée Jarvis activée"); setTimeout(() => startRec(again), 300); return;
+    }
+    if (["not-allowed", "service-not-allowed"].includes(e.error)) { $("wake").checked = false; stopRec(); setStatus("Accès au micro refusé"); }
+    else if (e.error === "network") setStatus("Reconnaissance vocale hors ligne");
+  };
   r.start(); $("btn-mic").classList.toggle("rec", m === "once");
   if (m === "once") { HUD.setState("listening"); HUD.mic(true); }
   setStatus(m === "wake" ? "J'attends « " + CONFIG.WAKE_WORD + " »…" : "Je t'écoute…", true);

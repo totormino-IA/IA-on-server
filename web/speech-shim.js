@@ -6,7 +6,7 @@
 (() => {
   const native = window.SpeechRecognition || window.webkitSpeechRecognition;
   const inNativeMobileApp = !!window.__TAURI__ && /Android|iPhone|iPad/i.test(navigator.userAgent);
-  if (native && !inNativeMobileApp) return;
+  const useShim = !(native && !inNativeMobileApp);
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return;
 
   const sttUrl = () => CONFIG.FUNCTION_URL.replace(/\/chat$/, "/stt");
@@ -54,7 +54,7 @@
     _feed(x) {
       if (!this._live || !this._ctx) return;
       let s = 0; for (let i = 0; i < x.length; i++) s += x[i] * x[i];
-      const rms = Math.sqrt(s / x.length), copy = new Float32Array(x), th = Math.max(0.015, this._floor * 3.5);   // seuil adaptatif au bruit ambiant
+      const rms = Math.sqrt(s / x.length), copy = new Float32Array(x), th = Math.max(0.012, this._floor * 3.5), hold = th * 0.55;   // seuil adaptatif au bruit ambiant
       if (!this._seg) {
         if (rms < th) this._floor = this._floor * 0.97 + rms * 0.03;
         this._pre.push(copy); if (this._pre.length > 6) this._pre.shift();   // ~0,5 s avant le début de la parole
@@ -63,8 +63,8 @@
         return;
       }
       this._seg.push(copy);
-      if (rms >= th) { this._quiet = 0; this._voiced++; } else this._quiet++;
-      if (this._quiet >= 8 || this._seg.length > 150) this._finish();   // ~0,7 s de silence, ou ~12 s max
+      if (rms >= th) { this._quiet = 0; this._voiced++; } else if (rms >= hold) this._quiet = Math.max(0, this._quiet - 1); else this._quiet++;
+      if (this._quiet >= 11 || this._seg.length > 220) this._finish();   // ~1 s de silence, ou ~18 s max
     }
     _finish() {
       const blocks = this._seg, voiced = this._voiced, rate = this._ctx.sampleRate; this._seg = null;
@@ -97,6 +97,8 @@
       setTimeout(() => { if (this.onend) this.onend({}); }, 0);
     }
   }
+  window.JARVIS_STT = Rec;   // secours : app.js l'utilise si la reconnaissance du navigateur échoue (erreur réseau)
+  if (!useShim) return;
   try { Object.defineProperty(window, "SpeechRecognition", { value: Rec, configurable: true, writable: true }); } catch { window.SpeechRecognition = Rec; }
   try { Object.defineProperty(window, "webkitSpeechRecognition", { value: Rec, configurable: true, writable: true }); } catch { window.webkitSpeechRecognition = Rec; }
   window.JARVIS_STT_SHIM = true;
