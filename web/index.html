@@ -6,7 +6,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com; style-src 'self' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; worker-src 'self' blob:; connect-src 'self' https://*.supabase.co https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://huggingface.co https://*.huggingface.co https://*.hf.co http://127.0.0.1:8765 ipc: http://ipc.localhost; img-src 'self' data:; media-src blob:; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex, nofollow">
-<meta name="theme-color" content="#0c1520">
+<meta name="theme-color" content="#02070d">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -15,6 +15,8 @@
 <link rel="manifest" href="manifest.webmanifest" crossorigin="use-credentials">
 <link rel="icon" href="icon.svg">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="preload" href="vendor/fonts/orbitron-700.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="vendor/fonts/rajdhani-700.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="mobile.css">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
@@ -22,7 +24,9 @@
 <body>
 
 <section id="login" class="gate">
-  <h1>Jarvis</h1>
+  <div class="emblem" aria-hidden="true"><i></i><i></i><i></i><b></b></div>
+  <h1>J.A.R.V.I.S.</h1>
+  <p class="tag">Identification requise</p>
   <input id="email" type="email" placeholder="E-mail" autocomplete="username">
   <input id="password" type="password" placeholder="Mot de passe" autocomplete="current-password">
   <button id="btn-login">Se connecter</button>
@@ -30,7 +34,9 @@
 </section>
 
 <section id="unlock" class="gate" hidden>
+  <div class="emblem" aria-hidden="true"><i></i><i></i><i></i><b></b></div>
   <h1>Déverrouiller</h1>
+  <p class="tag">Accès chiffré</p>
   <p class="hint">Cette phrase secrète chiffre tes conversations sur ton appareil. Elle n'est jamais envoyée ni enregistrée : si tu l'oublies, l'historique est perdu.</p>
   <input id="passphrase" type="password" placeholder="Phrase secrète" autocomplete="off">
   <button id="btn-unlock">Déverrouiller</button>
@@ -39,31 +45,49 @@
 
 <main id="app" hidden>
   <aside id="side">
+    <h2 class="side-title">Conversations</h2>
     <button id="btn-new">Nouvelle conversation</button>
     <ul id="convs"></ul>
     <button id="btn-logout" class="ghost">Verrouiller et quitter</button>
   </aside>
   <section id="chat">
     <header>
-      <button id="btn-menu" class="ghost" aria-label="Conversations">☰</button>
-      <span id="status">Prêt</span>
+      <button id="btn-menu" class="ghost ico" data-ic="menu" aria-label="Conversations" title="Conversations"></button>
+      <div class="hg"><b class="brand">J.A.R.V.I.S.</b><span id="status">Prêt</span></div>
       <input type="checkbox" id="tts" checked hidden><input type="checkbox" id="wake" checked hidden>
-      <button id="btn-log" class="ghost">Messages : tous</button>
-      <button id="btn-mem" class="ghost">Mémoire</button>
-      <button id="btn-imp" class="ghost">Améliorer</button>
-      <button id="btn-cfg" class="ghost">Personnaliser</button>
-      <button id="btn-data" class="ghost">Données</button>
-      <button id="btn-more" class="ghost" aria-label="Menu" aria-haspopup="dialog">⋯</button>
+      <button id="btn-log" class="ghost ico" data-ic="msg" title="Affichage des messages">Messages : tous</button>
+      <button id="btn-mem" class="ghost ico" data-ic="mem" title="Mémoire">Mémoire</button>
+      <button id="btn-imp" class="ghost ico" data-ic="tool" title="Améliorer Jarvis">Améliorer</button>
+      <button id="btn-cfg" class="ghost ico" data-ic="palette" title="Voix et apparence">Personnaliser</button>
+      <button id="btn-gfx" class="ghost ico" data-ic="gfx" title="Réglages graphiques">Graphismes</button>
+      <button id="btn-data" class="ghost ico" data-ic="chart" title="Données">Données</button>
+      <button id="btn-more" class="ghost ico" data-ic="more" aria-label="Menu" aria-haspopup="dialog"></button>
     </header>
-    <div id="stage"><canvas id="orb" aria-label="Jarvis : cliquer pour parler"></canvas><div id="orb-label">En veille</div></div>
+    <div id="stage">
+      <canvas id="orb" aria-label="Jarvis : cliquer pour parler"></canvas>
+      <div class="co tl" aria-hidden="true">Noyau<b id="co-state">En veille</b></div>
+      <div class="co tr" aria-hidden="true">Liaison<b id="co-prov">—</b></div>
+      <div class="co bl" aria-hidden="true">Signal<b id="co-signal">0 %</b></div>
+      <div class="co br" aria-hidden="true">Latence<b id="co-ping">—</b></div>
+      <div id="orb-label">En veille</div>
+    </div>
+    <div id="hello">
+      <h2 id="hello-title">Systèmes opérationnels.</h2>
+      <p>Touche le noyau pour parler, ou écris ta demande.</p>
+      <div class="chips">
+        <button type="button" class="ghost" data-say="Que sais-tu de moi ?">Que sais-tu de moi ?</button>
+        <button type="button" class="ghost" data-say="Aide-moi à organiser ma journée.">Organiser ma journée</button>
+        <button type="button" class="ghost" data-say="Crée-moi un fichier HTML avec ">Créer un fichier</button>
+      </div>
+    </div>
     <div id="log" aria-live="polite"></div>
     <div id="files"></div>
     <form id="composer">
-      <button type="button" id="btn-file" class="ghost" aria-label="Joindre un fichier">Fichier</button>
+      <button type="button" id="btn-file" class="ghost ico" data-ic="clip" aria-label="Joindre un fichier">Fichier</button>
       <input id="file" type="file" hidden multiple accept=".txt,.md,.csv,.json,.py,.js,.ts,.html,.css,.cs,.log,.pdf">
       <textarea id="input" rows="1" placeholder="Écris ou parle…" enterkeyhint="send" autocomplete="off"></textarea>
-      <button type="button" id="btn-mic" class="ghost" aria-label="Dicter">Micro</button>
-      <button type="submit" id="btn-send">Envoyer</button>
+      <button type="button" id="btn-mic" class="ghost ico" data-ic="mic" aria-label="Dicter">Micro</button>
+      <button type="submit" id="btn-send" class="ico" data-ic="send" aria-label="Envoyer">Envoyer</button>
     </form>
   </section>
   <aside id="data" aria-label="Données"><div id="dl" class="col"></div><div id="dr" class="col"></div></aside>
@@ -93,14 +117,17 @@
     <p id="imp-result" class="hint"></p>
     <div class="acts"><button id="imp-close">Fermer</button></div></div></div>
     
+  <div id="gfx" hidden><div class="card"><h2>Graphismes</h2><div id="gfx-body"></div>
+    <div class="acts"><button id="gfx-close">Fermer</button></div></div></div>
+
   <div id="cfg" hidden>
     <div class="card">
       <h2>Personnaliser</h2>
       <fieldset>
         <legend>Voix de Jarvis</legend>
         <label for="cfg-voice">Voix</label>
-        <div style="display:flex;gap:.5rem;margin:.3rem 0">
-          <select id="cfg-voice" style="flex:1;background:#050d14;color:var(--txt);border:1px solid var(--line);padding:.4rem"></select>
+        <div class="vrow">
+          <select id="cfg-voice"></select>
           <button type="button" id="cfg-voice-test" class="ghost">Tester</button>
         </div>
         <label>Vitesse <input type="range" id="cfg-rate" min="0.7" max="1.4" step="0.05" value="1"></label>
@@ -125,6 +152,7 @@
 <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
 <script src="config.js"></script>
 <script src="manager.js"></script>
+<script src="fx.js"></script>
 <script src="hud.js"></script>
 <script src="speech-shim.js"></script>
 <script src="app.js"></script>

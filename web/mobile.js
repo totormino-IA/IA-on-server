@@ -50,7 +50,7 @@
   for (const el of [side, data]) new MutationObserver(syncScrim).observe(el, { attributes: true, attributeFilter: ["class"] });
   scrim.addEventListener("click", () => { side.classList.remove("open"); data.classList.remove("open"); });
 
-  /* --- Gestes : glisser depuis le bord gauche = conversations ; glisser vers la gauche = fermer --- */
+  /* --- Gestes : glisser depuis le bord gauche = conversations, depuis le bord droit = données ; glisser dans l'autre sens = fermer --- */
   let sx = 0, sy = 0;
   addEventListener("touchstart", (e) => { const t = e.touches[0]; sx = t.clientX; sy = t.clientY; }, { passive: true });
   addEventListener("touchend", (e) => {
@@ -60,6 +60,7 @@
     if (dx > 0 && sx < 28 && sheet.hidden) side.classList.add("open");
     else if (dx < 0 && side.classList.contains("open")) side.classList.remove("open");
     else if (dx > 0 && data.classList.contains("open")) data.classList.remove("open");
+    else if (dx < 0 && sx > innerWidth - 28 && sheet.hidden) data.classList.add("open");   // depuis le bord droit = données
   }, { passive: true });
 
   /* --- Menu « ⋯ » : feuille en bas de l'écran --- */
@@ -70,41 +71,43 @@
   function refresh() { refreshers.forEach((f) => f()); }
   function item(ic, label, sub) {
     const b = document.createElement("button"); b.type = "button"; b.className = "item";
-    const i = document.createElement("span"); i.className = "ic"; i.textContent = ic;
+    const i = document.createElement("span"); i.className = "ic"; i.dataset.ic = ic;
+    b.style.setProperty("--n", box.childElementCount);   // apparition en cascade
     const t = document.createElement("span"); t.className = "tx";
     const l = document.createElement("span"); l.textContent = label; t.append(l);
     if (sub) { const s = document.createElement("span"); s.className = "sub"; s.textContent = sub; t.append(s); }
     b.append(i, t); box.append(b); return { b, l, t };
   }
   function toggle(ic, label, sub, get, set) {
-    const { b } = item(ic, label, sub); const sw = document.createElement("span"); sw.className = "sw"; b.append(sw);
+    const { b } = item(ic, label, sub); const sw = document.createElement("span"); sw.className = "sw"; b.append(sw); b.classList.add("wide");
     b.setAttribute("role", "switch");
     const r = () => b.setAttribute("aria-pressed", get() ? "true" : "false"); refreshers.push(r);
     b.onclick = () => { set(!get()); r(); }; r();
   }
   function link(ic, label, targetId, danger) {
-    const { b } = item(ic, label); if (danger) b.classList.add("danger");
+    const { b } = item(ic, label); if (danger) b.classList.add("danger", "wide");
     b.onclick = () => { close(); $(targetId).click(); };
   }
-  toggle("🎙️", "Réveil par la voix « Jarvis »", window.JARVIS_STT_SHIM ? "Chaque phrase captée est transcrite par Groq (quota gratuit)" : "Écoute en continu : consomme de la batterie",
+  toggle("wake", "Réveil par la voix « Jarvis »", window.JARVIS_STT_SHIM ? "Chaque phrase captée est transcrite par Groq (quota gratuit)" : "Écoute en continu : consomme de la batterie",
     () => $("wake").checked,
     (v) => { $("wake").checked = v; $("wake").dispatchEvent(new Event("change")); setTimeout(() => { store.set("wake", $("wake").checked); refresh(); }, 50); });
-  toggle("🔊", "Jarvis répond à voix haute", "",
+  toggle("sound", "Jarvis répond à voix haute", "",
     () => $("tts").checked,
     (v) => { $("tts").checked = v; store.set("tts", v); if (!v && window.speechSynthesis) speechSynthesis.cancel(); });
-  toggle("🔁", "Conversation continue", "Après chaque réponse, Jarvis t'écoute de nouveau",
+  toggle("loop", "Conversation continue", "Après chaque réponse, Jarvis t'écoute de nouveau",
     () => !!window.JARVIS_CONVO,
     (v) => { window.JARVIS_CONVO = v; store.set("convo", v); });
   {
-    const { b, l } = item("💬", "");
+    const { b, l } = item("msg", ""); b.classList.add("wide");
     refreshers.push(() => { l.textContent = $("btn-log").textContent + " (toucher pour changer)"; });
     b.onclick = () => { $("btn-log").click(); refresh(); };
   }
-  link("🧠", "Mémoire", "btn-mem");
-  link("🎨", "Voix et apparence", "btn-cfg");
-  link("📊", "Données du système", "btn-data");
-  link("🛠️", "Améliorer Jarvis", "btn-imp");
-  link("🔒", "Verrouiller et quitter", "btn-logout", true);
+  link("mem", "Mémoire", "btn-mem");
+  link("palette", "Voix et couleurs", "btn-cfg");
+  link("gfx", "Graphismes", "btn-gfx");
+  link("chart", "Données", "btn-data");
+  link("tool", "Améliorer Jarvis", "btn-imp");
+  link("lock", "Verrouiller et quitter", "btn-logout", true);
 
   $("btn-more").onclick = open;
   sheet.addEventListener("click", (e) => { if (e.target === sheet) close(); });
